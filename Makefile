@@ -1,0 +1,27 @@
+define goreleaser
+	docker run --rm -it -v "${PWD}":/src \
+		-v "${HOME}/.netrc:/root/.netrc" \
+		-v /var/run/docker.sock:/var/run/docker.sock \
+		-w /src \
+		-e GOOS=$$(go env GOOS) \
+		-e GOARCH=$$(go env GOARCH) \
+		goreleaser/goreleaser
+endef
+
+.PHONY: build
+build:
+	@go mod tidy
+	$(goreleaser) build --snapshot --single-target --clean --output .
+
+.PHONY: lint
+lint:
+	golangci-lint fmt ./...
+	golangci-lint run --fix ./...
+
+.PHONY: test
+test:
+	@if command -v gotestsum >/dev/null 2>&1; then \
+		CGO_ENABLED=1 gotestsum --format-hide-empty-pkg --format pkgname-and-test-fails -- -race ./... -cover; \
+	else \
+		CGO_ENABLED=1 go test ./... -race -cover; \
+	fi

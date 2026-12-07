@@ -1,0 +1,17 @@
+# https://lefthook.dev/configuration/
+assert_lefthook_installed: true
+pre-push:
+  parallel: true
+  fail_on_changes: always
+  fail_on_changes_diff: true
+  commands:
+    lint:docker:
+      glob: Dockerfile
+      run: hadolint Dockerfile
+
+    lint:go:
+      run: make lint
+
+    test:
+      run: make test
+
