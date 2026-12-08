@@ -9,11 +9,19 @@ pre-push:
       run: make generate-mocks
 
     generate:openapi:
+      glob:
+        - go.mod
+        - oapi-codegen.yaml
+        - openapi.yaml
       run: make generate-openapi
 
     generate:sqlc:
+      glob:
+        - go.mod
+        - sqlc.yaml
+        - "*.sql"
       run: make generate-sqlc
-      
+
     lint:docker:
       glob: Dockerfile
       run: hadolint Dockerfile
@@ -24,6 +32,10 @@ pre-push:
     lint:openapi:
       glob: openapi.yaml
       run: make lint-openapi
+
+    lint:sql:
+      glob: "*.sql"
+      run: make lint-sql
 
     test:
       run: make test

@@ -2,7 +2,7 @@
 // versions:
 //   sqlc v1.31.1
 
-package store
+package sqlite
 
 type Token struct {
 	ID         int64

@@ -9,9 +9,11 @@ import (
 	"io/fs"
 	"time"
 
-	// Registers the "sqlite3" database/sql driver.
-	_ "github.com/ncruces/go-sqlite3/driver"
+	"github.com/ncruces/go-sqlite3"
+	"github.com/ncruces/go-sqlite3/driver"
 	"github.com/pressly/goose/v3"
+
+	"github.com/tx3stn/atolla-stats/internal/store/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -20,13 +22,15 @@ var migrations embed.FS
 // Store implements tokens.Repository.
 type Store struct {
 	db      *sql.DB
-	queries *Queries
+	queries *sqlite.Queries
 }
 
 // Open opens the SQLite database at path, creating it if missing, and applies any pending
 // migrations.
 func Open(ctx context.Context, path string) (*Store, error) {
-	db, err := sql.Open("sqlite3", "file:"+path+"?_pragma=foreign_keys(1)")
+	db, err := driver.Open(path, func(c *sqlite3.Conn) error {
+		return c.Exec("PRAGMA foreign_keys = ON")
+	})
 	if err != nil {
 		return nil, fmt.Errorf("opening database: %w", err)
 	}
@@ -37,7 +41,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 
-	return &Store{db: db, queries: New(db)}, nil
+	return &Store{db: db, queries: sqlite.New(db)}, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
@@ -80,7 +84,7 @@ func (s *Store) StoreToken(ctx context.Context, username, deviceName string, has
 
 	if err := queries.CreateUser(
 		ctx,
-		CreateUserParams{Username: username, CreatedAt: now},
+		sqlite.CreateUserParams{Username: username, CreatedAt: now},
 	); err != nil {
 		return fmt.Errorf("creating user: %w", err)
 	}
@@ -90,7 +94,7 @@ func (s *Store) StoreToken(ctx context.Context, username, deviceName string, has
 		return fmt.Errorf("getting user id: %w", err)
 	}
 
-	if err := queries.CreateToken(ctx, CreateTokenParams{
+	if err := queries.CreateToken(ctx, sqlite.CreateTokenParams{
 		UserID:     userID,
 		DeviceName: deviceName,
 		Hash:       hash,

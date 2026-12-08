@@ -3,7 +3,7 @@
 //   sqlc v1.31.1
 // source: queries.sql
 
-package store
+package sqlite
 
 import (
 	"context"
@@ -48,7 +48,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 }
 
 const getUserID = `-- name: GetUserID :one
-SELECT id FROM users WHERE username = ?
+SELECT id FROM users
+WHERE username = ?
 `
 
 func (q *Queries) GetUserID(ctx context.Context, username string) (int64, error) {
