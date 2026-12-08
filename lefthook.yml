@@ -15,6 +15,10 @@ pre-push:
     lint:go:
       run: make lint
 
+    lint:openapi:
+      glob: openapi.yaml
+      run: make lint-openapi
+
     test:
       run: make test
 

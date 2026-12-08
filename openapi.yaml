@@ -1,4 +1,7 @@
 openapi: 3.1.0
+x-lint-ignore:
+  - owasp-rate-limit
+  - owasp-define-error-responses-429
 
 info:
   title: atolla-stats API
@@ -29,12 +32,26 @@ servers:
         description: The server port.
     x-lint-ignore: owasp-security-hosts-https-oas3
 
+tags:
+  - name: health
+    description: Whether the server is running.
+  - name: tokens
+    description: Device tokens for submitting listens.
+
 paths:
   /healthz:
     get:
       operationId: getHealthz
+      tags:
+        - health
       summary: Check the server is running
-      description: Returns 200 while the server is up. It doesn't check the database.
+      description: Returns 200 while the server is up.
+      x-lint-ignore:
+        - owasp-protection-global-safe
+        - operation-4xx-response
+        - owasp-define-error-responses-401
+        - owasp-define-error-responses-500
+        - owasp-define-error-validation
       responses:
         '200':
           description: The server is running.
@@ -46,13 +63,16 @@ paths:
   /tokens:
     post:
       operationId: postTokens
+      tags:
+        - tokens
       summary: Issue a device token
       description: |
-        Creates the user if it doesn't exist, then issues a new token for the device. The token is
-        only ever returned here.
+        Creates the user if it doesn't exist, then issues a new token for the device. 
+        The token is only ever returned here.
       security:
         - adminToken: []
       requestBody:
+        description: The user and device to issue the token for.
         required: true
         content:
           application/json:
@@ -90,54 +110,116 @@ components:
       type: apiKey
       in: header
       name: Authorization
-      description: The value of `ATOLLA_STATS_ADMIN_TOKEN`, sent as `Token <admin token>`.
+      description: The value of `ATOLLA_STATS_ADMIN_TOKEN`, sent as `Token <adminToken>`.
 
   schemas:
     Health:
       type: object
-      required: [status]
+      description: The server's status.
+      required:
+        - status
+      examples:
+        - status: ok
       properties:
         status:
           type: string
-          enum: [ok]
+          enum:
+            - ok
+          examples:
+            - ok
 
     TokenRequest:
       type: object
-      required: [username, device_name]
+      description: A request for a device token.
+      required:
+        - username
+        - deviceName
+      additionalProperties: false
+      examples:
+        - username: test-user
+          deviceName: Pixel 8
       properties:
         username:
           type: string
+          maxLength: 64
           pattern: '^[A-Za-z0-9._-]{1,64}$'
           description: Stored lowercased.
-        device_name:
+          examples:
+            - test-user
+        deviceName:
           type: string
-          minLength: 1
           maxLength: 64
-          description: Printable characters only.
+          pattern: "^[A-Za-z0-9._' -]{1,64}$"
+          description: Kept as sent.
+          examples:
+            - Pixel 8
 
     TokenResponse:
       type: object
-      required: [username, device_name, token]
+      description: The issued token, with the username and device name it was issued for.
+      required:
+        - username
+        - deviceName
+        - token
+      examples:
+        - username: test-user
+          deviceName: Pixel 8
+          token: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
       properties:
         username:
           type: string
-        device_name:
+          pattern: '^[a-z0-9._-]{1,64}$'
+          examples:
+            - test-user
+        deviceName:
           type: string
+          pattern: "^[A-Za-z0-9._' -]{1,64}$"
+          examples:
+            - Pixel 8
         token:
           type: string
-          description: 64 hex characters. Send it as `Token <token>`.
+          pattern: '^[0-9a-f]{64}$'
+          description: Send it as `Token <token>`.
+          examples:
+            - 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 
     Problem:
       type: object
       description: RFC 9457 problem details, served as `application/problem+json`.
-      required: [code, status, title]
+      required:
+        - code
+        - status
+        - title
+      additionalProperties: false
+      examples:
+        - code: invalid_token
+          status: 401
+          title: invalid token
       properties:
         code:
           type: string
-          description: A stable identifier for the problem, for clients to switch on.
+          description: Error code of the response.
+          enum:
+            - internal
+            - invalid_device_name
+            - invalid_token
+            - invalid_username
+            - malformed_body
+            - not_implemented
+          examples:
+            - invalid_token
         status:
           type: integer
-          description: The HTTP status code.
+          format: int32
+          minimum: 400
+          maximum: 599
+          description: The HTTP status this body accompanies.
+          examples:
+            - 401
         title:
           type: string
-          description: A short description of the problem.
+          maxLength: 64
+          pattern: '^[a-z ]+$'
+          description: The title of the error.
+          examples:
+            - 'invalid token'

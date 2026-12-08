@@ -13,8 +13,8 @@ func (Server) PostTokens(
 	PostTokensRequestObject,
 ) (PostTokensResponseObject, error) {
 	return PostTokens500ApplicationProblemPlusJSONResponse{
-		Code:   "not_implemented",
+		Code:   ProblemCodeNotImplemented,
 		Status: http.StatusInternalServerError,
-		Title:  "issuing tokens isn't implemented yet",
+		Title:  "not implemented",
 	}, nil
 }

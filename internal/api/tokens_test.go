@@ -19,43 +19,43 @@ const adminToken = "0123456789abcdef0123456789abcdef"
 func TestPostTokensReturnsProblem(t *testing.T) {
 	t.Parallel()
 
-	validBody := `{"username":"test-user","device_name":"test-device"}`
+	validBody := `{"username":"test-user","deviceName":"test-device"}`
 
 	testCases := map[string]struct {
 		authorization  string
 		body           string
 		expectedStatus int
-		expectedCode   string
+		expectedCode   api.ProblemCode
 	}{
-		"ReturnsUnauthorizedWhenTokenMissing": {
+		"ReturnsInvalidTokenWhenTokenMissing": {
 			authorization:  "",
 			body:           validBody,
 			expectedStatus: http.StatusUnauthorized,
-			expectedCode:   "unauthorized",
+			expectedCode:   api.ProblemCodeInvalidToken,
 		},
-		"ReturnsUnauthorizedWhenTokenWrong": {
+		"ReturnsInvalidTokenWhenTokenWrong": {
 			authorization:  "Token wrong",
 			body:           validBody,
 			expectedStatus: http.StatusUnauthorized,
-			expectedCode:   "unauthorized",
+			expectedCode:   api.ProblemCodeInvalidToken,
 		},
-		"ReturnsUnauthorizedWhenSchemeWrong": {
+		"ReturnsInvalidTokenWhenSchemeWrong": {
 			authorization:  "Bearer " + adminToken,
 			body:           validBody,
 			expectedStatus: http.StatusUnauthorized,
-			expectedCode:   "unauthorized",
+			expectedCode:   api.ProblemCodeInvalidToken,
 		},
-		"ReturnsBadRequestWhenBodyMalformed": {
+		"ReturnsMalformedBodyWhenBodyMalformed": {
 			authorization:  "Token " + adminToken,
 			body:           "{",
 			expectedStatus: http.StatusBadRequest,
-			expectedCode:   "invalid_body",
+			expectedCode:   api.ProblemCodeMalformedBody,
 		},
-		"ReturnsBadRequestWhenSchemeLowercaseAndBodyMalformed": {
+		"ReturnsMalformedBodyWhenSchemeLowercaseAndBodyMalformed": {
 			authorization:  "token " + adminToken,
 			body:           "{",
 			expectedStatus: http.StatusBadRequest,
-			expectedCode:   "invalid_body",
+			expectedCode:   api.ProblemCodeMalformedBody,
 		},
 	}
 
@@ -80,7 +80,7 @@ func TestPostTokensReturnsProblem(t *testing.T) {
 			assert.Equal(t, tc.expectedStatus, rec.Code)
 			assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 			assert.Equal(t, tc.expectedCode, problem.Code)
-			assert.Equal(t, tc.expectedStatus, problem.Status)
+			assert.Equal(t, tc.expectedStatus, int(problem.Status))
 		})
 	}
 }

@@ -33,41 +33,100 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
-// Health defines model for Health.
+// Defines values for ProblemCode.
+const (
+	ProblemCodeInternal          ProblemCode = "internal"
+	ProblemCodeInvalidDeviceName ProblemCode = "invalid_device_name"
+	ProblemCodeInvalidToken      ProblemCode = "invalid_token"
+	ProblemCodeInvalidUsername   ProblemCode = "invalid_username"
+	ProblemCodeMalformedBody     ProblemCode = "malformed_body"
+	ProblemCodeNotImplemented    ProblemCode = "not_implemented"
+)
+
+// Valid indicates whether the value is a known member of the ProblemCode enum.
+func (e ProblemCode) Valid() bool {
+	switch e {
+	case ProblemCodeInternal:
+		return true
+	case ProblemCodeInvalidDeviceName:
+		return true
+	case ProblemCodeInvalidToken:
+		return true
+	case ProblemCodeInvalidUsername:
+		return true
+	case ProblemCodeMalformedBody:
+		return true
+	case ProblemCodeNotImplemented:
+		return true
+	default:
+		return false
+	}
+}
+
+// Health The server's status.
+//
+// Examples: {"status":"ok"}
 type Health struct {
+	// Status Examples: ok
 	Status HealthStatus `json:"status"`
 }
 
-// HealthStatus defines model for Health.Status.
+// HealthStatus Examples: ok
 type HealthStatus string
 
 // Problem RFC 9457 problem details, served as `application/problem+json`.
+//
+// Examples: {"code":"invalid_token","status":401,"title":"invalid token"}
 type Problem struct {
-	// Code A stable identifier for the problem, for clients to switch on.
-	Code string `json:"code"`
+	// Code Error code of the response.
+	//
+	// Examples: invalid_token
+	Code ProblemCode `json:"code"`
 
-	// Status The HTTP status code.
-	Status int `json:"status"`
+	// Status The HTTP status this body accompanies.
+	//
+	// Examples: 401
+	Status int32 `json:"status"`
 
-	// Title A short description of the problem.
+	// Title The title of the error.
+	//
+	// Examples: invalid token
 	Title string `json:"title"`
 }
 
-// TokenRequest defines model for TokenRequest.
+// ProblemCode Error code of the response.
+//
+// Examples: invalid_token
+type ProblemCode string
+
+// TokenRequest A request for a device token.
+//
+// Examples: {"deviceName":"Pixel 8","username":"test-user"}
 type TokenRequest struct {
-	// DeviceName Printable characters only.
-	DeviceName string `json:"device_name"`
+	// DeviceName Kept as sent.
+	//
+	// Examples: Pixel 8
+	DeviceName string `json:"deviceName"`
 
 	// Username Stored lowercased.
+	//
+	// Examples: test-user
 	Username string `json:"username"`
 }
 
-// TokenResponse defines model for TokenResponse.
+// TokenResponse The issued token, with the username and device name it was issued for.
+//
+// Examples: {"deviceName":"Pixel 8","token":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","username":"test-user"}
 type TokenResponse struct {
-	DeviceName string `json:"device_name"`
+	// DeviceName Examples: Pixel 8
+	DeviceName string `json:"deviceName"`
 
-	// Token 64 hex characters. Send it as `Token <token>`.
-	Token    string `json:"token"`
+	// Token Send it as `Token <token>`.
+	//
+	// Examples: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+	Token string `json:"token"`
+
+	// Username Examples: test-user
 	Username string `json:"username"`
 }
 

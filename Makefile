@@ -22,6 +22,10 @@ lint:
 	golangci-lint fmt ./...
 	golangci-lint run --fix ./...
 
+.PHONY: lint-openapi
+lint-openapi:
+	go tool vacuum lint openapi.yaml --no-banner --all-results --details --hard-mode --silent
+
 .PHONY: test
 test:
 	@if command -v gotestsum >/dev/null 2>&1; then \

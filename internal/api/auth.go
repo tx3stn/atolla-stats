@@ -19,9 +19,9 @@ func requireAdminToken(adminToken string) MiddlewareFunc {
 			if !strings.EqualFold(scheme, "Token") ||
 				subtle.ConstantTimeCompare([]byte(token), []byte(adminToken)) != 1 {
 				writeProblem(w, Problem{
-					Code:   "unauthorized",
+					Code:   ProblemCodeInvalidToken,
 					Status: http.StatusUnauthorized,
-					Title:  "the admin token is missing or wrong",
+					Title:  "invalid token",
 				})
 
 				return

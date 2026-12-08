@@ -19,9 +19,9 @@ func NewHandler(logger *slog.Logger, adminToken string) http.Handler {
 	strictHandler := NewStrictHandlerWithOptions(NewServer(), nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			writeProblem(w, Problem{
-				Code:   "invalid_body",
+				Code:   ProblemCodeMalformedBody,
 				Status: http.StatusBadRequest,
-				Title:  "the request body isn't valid JSON",
+				Title:  "malformed body",
 			})
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -31,7 +31,7 @@ func NewHandler(logger *slog.Logger, adminToken string) http.Handler {
 				slog.Any("error", err),
 			)
 			writeProblem(w, Problem{
-				Code:   "internal_error",
+				Code:   ProblemCodeInternal,
 				Status: http.StatusInternalServerError,
 				Title:  "internal error",
 			})
