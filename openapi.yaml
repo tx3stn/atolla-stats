@@ -32,6 +32,9 @@ servers:
         description: The server port.
     x-lint-ignore: owasp-security-hosts-https-oas3
 
+security:
+  - adminToken: []
+
 tags:
   - name: health
     description: Whether the server is running.
@@ -46,6 +49,7 @@ paths:
         - health
       summary: Check the server is running
       description: Returns 200 while the server is up.
+      security: []
       x-lint-ignore:
         - owasp-protection-global-safe
         - operation-4xx-response
@@ -69,8 +73,6 @@ paths:
       description: |
         Creates the user if it doesn't exist, then issues a new token for the device. 
         The token is only ever returned here.
-      security:
-        - adminToken: []
       requestBody:
         description: The user and device to issue the token for.
         required: true

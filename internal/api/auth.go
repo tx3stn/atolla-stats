@@ -16,7 +16,7 @@ func requireAdminToken(adminToken string) MiddlewareFunc {
 			}
 
 			scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-			if !strings.EqualFold(scheme, "Token") ||
+			if token == "" || !strings.EqualFold(scheme, "Token") ||
 				subtle.ConstantTimeCompare([]byte(token), []byte(adminToken)) != 1 {
 				writeProblem(w, Problem{
 					Code:   ProblemCodeInvalidToken,

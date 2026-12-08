@@ -26,6 +26,7 @@ func TestPostTokens(t *testing.T) {
 	validBody := `{"username":"test-user","deviceName":"test-device"}`
 
 	testCases := map[string]struct {
+		adminToken          string
 		issuer              func(t *testing.T) *apitest.MockTokenIssuer
 		authorization       string
 		body                string
@@ -34,6 +35,7 @@ func TestPostTokens(t *testing.T) {
 		expectedBody        string
 	}{
 		"ReturnsCreatedWhenValid": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -56,6 +58,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"username":"test-user","deviceName":"test-device","token":"test-token"}`,
 		},
 		"ReturnsInvalidUsernameWhenUsernameInvalid": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -74,6 +77,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"invalid_username","status":400,"title":"invalid username"}`,
 		},
 		"ReturnsInvalidDeviceNameWhenDeviceNameInvalid": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -92,6 +96,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"invalid_device_name","status":400,"title":"invalid device name"}`,
 		},
 		"ReturnsInternalWhenIssueFails": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -110,6 +115,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
 		},
 		"ReturnsInvalidTokenWhenTokenMissing": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -122,6 +128,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 		"ReturnsInvalidTokenWhenTokenWrong": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -134,6 +141,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 		"ReturnsInvalidTokenWhenSchemeWrong": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -146,6 +154,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 		"ReturnsMalformedBodyWhenBodyMalformed": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -158,6 +167,7 @@ func TestPostTokens(t *testing.T) {
 			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
 		},
 		"ReturnsMalformedBodyWhenSchemeLowercaseAndBodyMalformed": {
+			adminToken: adminToken,
 			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
 				t.Helper()
 
@@ -168,6 +178,19 @@ func TestPostTokens(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/problem+json",
 			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
+		},
+		"ReturnsInvalidTokenWhenTokenAndAdminTokenEmpty": {
+			adminToken: "",
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token ",
+			body:                validBody,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 	}
 
@@ -185,7 +208,7 @@ func TestPostTokens(t *testing.T) {
 
 			rec := httptest.NewRecorder()
 
-			api.NewHandler(slog.New(slog.DiscardHandler), adminToken, tc.issuer(t)).
+			api.NewHandler(slog.New(slog.DiscardHandler), tc.adminToken, tc.issuer(t)).
 				ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)
