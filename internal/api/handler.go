@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -28,6 +29,7 @@ type ListenSubmitter interface {
 		userID, tokenID int64,
 		listenType listens.ListenType,
 		batch []listens.Listen,
+		bodySize int64,
 	) error
 }
 
@@ -49,12 +51,21 @@ func NewHandler(
 		handler{tokens: issuer, listens: submitter},
 		nil,
 		StrictHTTPServerOptions{
-			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
+			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 				if strings.HasPrefix(r.URL.Path, "/listenbrainz/") {
 					// ListenBrainz checks the token before it parses the body.
 					auth, _ := r.Context().Value(deviceAuthKey{}).(deviceAuth)
 					if lbErr, ok := unauthorized(auth.err); ok {
 						writeListenBrainzError(w, lbErr)
+
+						return
+					}
+
+					if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+						writeListenBrainzError(w, ListenBrainzError{
+							Code:  http.StatusBadRequest,
+							Error: "Payload too large. Payload cannot exceed 10240000 bytes",
+						})
 
 						return
 					}
@@ -101,6 +112,10 @@ func NewHandler(
 	)
 
 	return HandlerWithOptions(strictHandler, StdHTTPServerOptions{
-		Middlewares: []MiddlewareFunc{requireAdminToken(adminToken), deviceToken(verifier)},
+		Middlewares: []MiddlewareFunc{
+			requireAdminToken(adminToken),
+			deviceToken(verifier),
+			limitBody,
+		},
 	})
 }

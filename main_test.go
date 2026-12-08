@@ -358,6 +358,25 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/json",
 		},
+		"ListenbrainzSubmitListensReturnsBadRequestWhenBodyOverLimitForListenCount": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765199000,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track"
+						}
+					}
+				]
+			}` + strings.Repeat(" ", 10240),
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/json",
+		},
 		"ListenbrainzSubmitListensReturnsBadRequestWhenListenedAtTooHigh": {
 			method: http.MethodPost,
 			path:   paths.listenbrainzSubmitListens,

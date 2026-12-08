@@ -48,6 +48,7 @@ func (h handler) PostSubmitListens(
 	request PostSubmitListensRequestObject,
 ) (PostSubmitListensResponseObject, error) {
 	auth := ctx.Value(deviceAuthKey{}).(deviceAuth) //nolint:forcetypeassert // set by deviceToken
+	body := ctx.Value(bodyKey{}).(*countedBody)     //nolint:forcetypeassert // set by limitBody
 
 	if lbErr, ok := unauthorized(auth.err); ok {
 		return PostSubmitListens401JSONResponse(lbErr), nil
@@ -73,6 +74,7 @@ func (h handler) PostSubmitListens(
 		auth.verified.TokenID,
 		listens.ListenType(request.Body.ListenType),
 		batch,
+		body.read,
 	)
 
 	var (

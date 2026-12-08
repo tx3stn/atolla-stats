@@ -212,23 +212,24 @@ func TestPostSubmitListens(t *testing.T) {
 			return m
 		}
 	}
+	// submitting expects the batch along with the size of the body that was sent.
 	submitting := func(
 		batch []listens.Listen,
 		err error,
-	) func(t *testing.T) *apitest.MockListenSubmitter {
-		return func(t *testing.T) *apitest.MockListenSubmitter {
+	) func(t *testing.T, bodySize int64) *apitest.MockListenSubmitter {
+		return func(t *testing.T, bodySize int64) *apitest.MockListenSubmitter {
 			t.Helper()
 
 			m := apitest.NewMockListenSubmitter(t)
 			m.EXPECT().
-				Submit(mock.Anything, int64(1), int64(2), listens.TypeSingle, batch).
+				Submit(mock.Anything, int64(1), int64(2), listens.TypeSingle, batch, bodySize).
 				Return(err).
 				Once()
 
 			return m
 		}
 	}
-	notSubmitting := func(t *testing.T) *apitest.MockListenSubmitter {
+	notSubmitting := func(t *testing.T, _ int64) *apitest.MockListenSubmitter {
 		t.Helper()
 
 		return apitest.NewMockListenSubmitter(t)
@@ -236,7 +237,7 @@ func TestPostSubmitListens(t *testing.T) {
 
 	testCases := map[string]struct {
 		verifier       func(t *testing.T) *apitest.MockTokenVerifier
-		submitter      func(t *testing.T) *apitest.MockListenSubmitter
+		submitter      func(t *testing.T, bodySize int64) *apitest.MockListenSubmitter
 		authorization  string
 		body           string
 		expectedStatus int
@@ -390,6 +391,22 @@ func TestPostSubmitListens(t *testing.T) {
 			expectedStatus: http.StatusUnauthorized,
 			expectedBody:   `{"code":401,"error":"Invalid authorization token."}`,
 		},
+		"ReturnsBadRequestWhenBodyOverPayloadLimit": {
+			verifier:       verifying("test-token", verified, nil),
+			submitter:      notSubmitting,
+			authorization:  "Token test-token",
+			body:           validBody + strings.Repeat(" ", 10240000),
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   `{"code":400,"error":"Payload too large. Payload cannot exceed 10240000 bytes"}`,
+		},
+		"ReturnsUnauthorizedWhenTokenUnknownAndBodyOverPayloadLimit": {
+			verifier:       verifying("test-token", tokens.Verified{}, tokens.ErrUnknownToken),
+			submitter:      notSubmitting,
+			authorization:  "Token test-token",
+			body:           validBody + strings.Repeat(" ", 10240000),
+			expectedStatus: http.StatusUnauthorized,
+			expectedBody:   `{"code":401,"error":"Invalid authorization token."}`,
+		},
 		"ReturnsBadRequestWhenBodyMalformed": {
 			verifier:       verifying("test-token", verified, nil),
 			submitter:      notSubmitting,
@@ -495,7 +512,7 @@ func TestPostSubmitListens(t *testing.T) {
 				adminToken,
 				apitest.NewMockTokenIssuer(t),
 				tc.verifier(t),
-				tc.submitter(t),
+				tc.submitter(t, int64(len(tc.body))),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)

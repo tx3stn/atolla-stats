@@ -16,6 +16,8 @@ import (
 const (
 	userID  int64 = 1
 	tokenID int64 = 2
+	// bodySize is a body size well inside the 10240 bytes allowed per listen.
+	bodySize int64 = 200
 )
 
 var errStore = errors.New("store failed")
@@ -73,9 +75,37 @@ func TestServiceSubmit(t *testing.T) {
 	testCases := map[string]struct {
 		listenType    listens.ListenType
 		listens       []listens.Listen
+		bodySize      int64
 		repo          func(t *testing.T) *listenstest.MockRepository
 		expectedError error
 	}{
+		"StoresListensWhenBodyAtLimitForListenCount": {
+			listenType: listens.TypeImport,
+			listens:    []listens.Listen{valid, withListenedAt(1765195201)},
+			bodySize:   2 * 10240,
+			repo:       storing(validRecord, withRecordListenedAt(1765195201)),
+		},
+		"ReturnsErrorWhenBodyOverLimitForListenCount": {
+			listenType:    listens.TypeSingle,
+			listens:       []listens.Listen{valid},
+			bodySize:      10241,
+			repo:          notStoring,
+			expectedError: listens.ErrListensTooLarge,
+		},
+		"ReturnsEmptyPayloadErrorBeforeBodySizeError": {
+			listenType:    listens.TypeImport,
+			listens:       []listens.Listen{},
+			bodySize:      10241,
+			repo:          notStoring,
+			expectedError: listens.ErrNoListens,
+		},
+		"ReturnsBodySizeErrorBeforeListenTypeError": {
+			listenType:    "unknown",
+			listens:       []listens.Listen{valid},
+			bodySize:      10241,
+			repo:          notStoring,
+			expectedError: listens.ErrListensTooLarge,
+		},
 		"StoresListenWhenSingle": {
 			listenType: listens.TypeSingle,
 			listens:    []listens.Listen{valid},
@@ -222,7 +252,7 @@ func TestServiceSubmit(t *testing.T) {
 			t.Parallel()
 
 			err := listens.NewService(tc.repo(t)).
-				Submit(t.Context(), userID, tokenID, tc.listenType, tc.listens)
+				Submit(t.Context(), userID, tokenID, tc.listenType, tc.listens, tc.bodySize)
 			require.ErrorIs(t, err, tc.expectedError)
 		})
 	}
@@ -363,7 +393,14 @@ func TestServiceSubmitRejectsAdditionalInfo(t *testing.T) {
 			tc.modify(&listen)
 
 			err := listens.NewService(listenstest.NewMockRepository(t)).
-				Submit(t.Context(), userID, tokenID, listens.TypeSingle, []listens.Listen{listen})
+				Submit(
+					t.Context(),
+					userID,
+					tokenID,
+					listens.TypeSingle,
+					[]listens.Listen{listen},
+					bodySize,
+				)
 			require.ErrorIs(t, err, listens.ListenError{Index: 0, Err: tc.expectedError})
 		})
 	}
@@ -508,7 +545,14 @@ func TestServiceSubmitStoresRecord(t *testing.T) {
 			require.NoError(
 				t,
 				listens.NewService(repo).
-					Submit(t.Context(), userID, tokenID, listens.TypeSingle, []listens.Listen{listen}),
+					Submit(
+						t.Context(),
+						userID,
+						tokenID,
+						listens.TypeSingle,
+						[]listens.Listen{listen},
+						bodySize,
+					),
 			)
 		})
 	}

@@ -151,6 +151,9 @@ paths:
         Works like ListenBrainz's `submit-listens`, with the same rules and error messages. The
         whole batch is checked before anything is stored, so it's stored completely or not at
         all. A listen that's already stored is skipped. `playing_now` is checked but not stored.
+
+        The body can be at most 10240000 bytes, and at most 10240 bytes for each listen in
+        `payload`.
       security:
         - deviceToken: []
       requestBody:

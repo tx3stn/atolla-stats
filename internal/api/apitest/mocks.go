@@ -259,16 +259,16 @@ func (_m *MockListenSubmitter) EXPECT() *MockListenSubmitter_Expecter {
 }
 
 // Submit provides a mock function for the type MockListenSubmitter
-func (_mock *MockListenSubmitter) Submit(ctx context.Context, userID int64, tokenID int64, listenType listens.ListenType, batch []listens.Listen) error {
-	ret := _mock.Called(ctx, userID, tokenID, listenType, batch)
+func (_mock *MockListenSubmitter) Submit(ctx context.Context, userID int64, tokenID int64, listenType listens.ListenType, batch []listens.Listen, bodySize int64) error {
+	ret := _mock.Called(ctx, userID, tokenID, listenType, batch, bodySize)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Submit")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, listens.ListenType, []listens.Listen) error); ok {
-		r0 = returnFunc(ctx, userID, tokenID, listenType, batch)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, listens.ListenType, []listens.Listen, int64) error); ok {
+		r0 = returnFunc(ctx, userID, tokenID, listenType, batch, bodySize)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -286,11 +286,12 @@ type MockListenSubmitter_Submit_Call struct {
 //   - tokenID int64
 //   - listenType listens.ListenType
 //   - batch []listens.Listen
-func (_e *MockListenSubmitter_Expecter) Submit(ctx any, userID any, tokenID any, listenType any, batch any) *MockListenSubmitter_Submit_Call {
-	return &MockListenSubmitter_Submit_Call{Call: _e.mock.On("Submit", ctx, userID, tokenID, listenType, batch)}
+//   - bodySize int64
+func (_e *MockListenSubmitter_Expecter) Submit(ctx any, userID any, tokenID any, listenType any, batch any, bodySize any) *MockListenSubmitter_Submit_Call {
+	return &MockListenSubmitter_Submit_Call{Call: _e.mock.On("Submit", ctx, userID, tokenID, listenType, batch, bodySize)}
 }
 
-func (_c *MockListenSubmitter_Submit_Call) Run(run func(ctx context.Context, userID int64, tokenID int64, listenType listens.ListenType, batch []listens.Listen)) *MockListenSubmitter_Submit_Call {
+func (_c *MockListenSubmitter_Submit_Call) Run(run func(ctx context.Context, userID int64, tokenID int64, listenType listens.ListenType, batch []listens.Listen, bodySize int64)) *MockListenSubmitter_Submit_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -312,12 +313,17 @@ func (_c *MockListenSubmitter_Submit_Call) Run(run func(ctx context.Context, use
 		if args[4] != nil {
 			arg4 = args[4].([]listens.Listen)
 		}
+		var arg5 int64
+		if args[5] != nil {
+			arg5 = args[5].(int64)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
 			arg4,
+			arg5,
 		)
 	})
 	return _c
@@ -328,7 +334,7 @@ func (_c *MockListenSubmitter_Submit_Call) Return(err error) *MockListenSubmitte
 	return _c
 }
 
-func (_c *MockListenSubmitter_Submit_Call) RunAndReturn(run func(ctx context.Context, userID int64, tokenID int64, listenType listens.ListenType, batch []listens.Listen) error) *MockListenSubmitter_Submit_Call {
+func (_c *MockListenSubmitter_Submit_Call) RunAndReturn(run func(ctx context.Context, userID int64, tokenID int64, listenType listens.ListenType, batch []listens.Listen, bodySize int64) error) *MockListenSubmitter_Submit_Call {
 	_c.Call.Return(run)
 	return _c
 }

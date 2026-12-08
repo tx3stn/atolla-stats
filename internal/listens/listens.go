@@ -33,6 +33,8 @@ const (
 
 const (
 	maxListensPerRequest = 1000
+	// maxListenSize is ListenBrainz's MAX_LISTEN_SIZE, in bytes.
+	maxListenSize = 10240
 	// minListenedAt is 2002-10-01 00:00:00 UTC, ListenBrainz's LISTEN_MINIMUM_TS.
 	minListenedAt = 1033430400
 	// maxListenedAtSkew is ListenBrainz's API_LISTENED_AT_ALLOWED_SKEW, in seconds.
@@ -138,8 +140,9 @@ func (s Service) Submit(
 	userID, tokenID int64,
 	listenType ListenType,
 	listens []Listen,
+	bodySize int64,
 ) error {
-	if err := validateBatch(listenType, len(listens)); err != nil {
+	if err := validateBatch(listenType, len(listens), bodySize); err != nil {
 		return err
 	}
 
@@ -166,12 +169,14 @@ func (s Service) Submit(
 	return nil
 }
 
-func validateBatch(listenType ListenType, count int) error {
+func validateBatch(listenType ListenType, count int, bodySize int64) error {
 	switch {
 	case count == 0:
 		return ErrNoListens
 	case count > maxListensPerRequest:
 		return ErrTooManyListens
+	case bodySize > int64(count)*maxListenSize:
+		return ErrListensTooLarge
 	case listenType != TypeSingle && listenType != TypePlayingNow && listenType != TypeImport:
 		return ErrInvalidListenType
 	case listenType != TypeImport && count > 1:
@@ -191,8 +196,6 @@ func validate(listen Listen, listenType ListenType, now int64) (Record, error) {
 		ArtistName:              strings.TrimSpace(listen.ArtistName),
 		TrackName:               strings.TrimSpace(listen.TrackName),
 		ReleaseName:             strings.TrimSpace(listen.ReleaseName),
-		DurationMs:              milliseconds(listen.Duration, listen.DurationMs),
-		DurationPlayedMs:        milliseconds(listen.DurationPlayed, listen.DurationPlayedMs),
 		RecordingMBID:           listen.RecordingMBID,
 		ReleaseMBID:             listen.ReleaseMBID,
 		ReleaseGroupMBID:        listen.ReleaseGroupMBID,
@@ -229,6 +232,9 @@ func validate(listen Listen, listenType ListenType, now int64) (Record, error) {
 	if err := validateDurations(listen); err != nil {
 		return Record{}, err
 	}
+
+	record.DurationMs = milliseconds(listen.Duration, listen.DurationMs)
+	record.DurationPlayedMs = milliseconds(listen.DurationPlayed, listen.DurationPlayedMs)
 
 	if err := validateMBIDs(listen); err != nil {
 		return Record{}, err

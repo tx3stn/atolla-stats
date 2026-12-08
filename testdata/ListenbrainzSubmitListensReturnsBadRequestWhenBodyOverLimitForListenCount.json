@@ -1,0 +1,4 @@
+{
+	"code": 400,
+	"error": "JSON document is too large. Each listens may not be larger than 10240 bytes."
+}

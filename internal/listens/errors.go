@@ -8,6 +8,9 @@ const (
 	ErrNoListens Error = iota + 1
 	// ErrTooManyListens is returned when the payload has more than 1000 listens.
 	ErrTooManyListens
+	// ErrListensTooLarge is returned when the body is bigger than 10240 bytes for each listen
+	// in the payload.
+	ErrListensTooLarge
 	// ErrInvalidListenType is returned when listen_type isn't single, playing_now or import.
 	ErrInvalidListenType
 	// ErrMoreThanOneListen is returned when a single or playing_now payload has more than one
@@ -69,13 +72,15 @@ const (
 
 // Error is the error message string.
 //
-//nolint:cyclop,funlen // one case per ListenBrainz message
+//nolint:cyclop,funlen,gocyclo // one case per ListenBrainz message
 func (e Error) Error() string {
 	switch e {
 	case ErrNoListens:
 		return "JSON document does not contain any listens"
 	case ErrTooManyListens:
 		return "Too many listens. You may not submit more than 1000 listens at once."
+	case ErrListensTooLarge:
+		return "JSON document is too large. Each listens may not be larger than 10240 bytes."
 	case ErrInvalidListenType:
 		return "JSON document requires a valid listen_type key."
 	case ErrMoreThanOneListen:
