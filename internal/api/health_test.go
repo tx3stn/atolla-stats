@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,7 +16,7 @@ func TestGetHealthz(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	api.NewHandler().ServeHTTP(
+	api.NewHandler(slog.New(slog.DiscardHandler), adminToken).ServeHTTP(
 		rec,
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil),
 	)

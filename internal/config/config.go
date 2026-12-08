@@ -7,14 +7,22 @@ import (
 	"log/slog"
 )
 
+const minAdminTokenLength = 32
+
 // Config holds the service settings.
 type Config struct {
-	LogLevel slog.Level
-	Port     string
+	AdminToken string
+	LogLevel   slog.Level
+	Port       string
 }
 
 // Load reads the settings with getenv, using defaults for unset values.
 func Load(getenv func(string) string) (Config, error) {
+	adminToken := getenv("ATOLLA_STATS_ADMIN_TOKEN")
+	if len(adminToken) < minAdminTokenLength {
+		return Config{}, ErrInvalidAdminToken
+	}
+
 	var level slog.Level
 	if err := level.UnmarshalText(
 		[]byte(cmp.Or(getenv("ATOLLA_STATS_LOG_LEVEL"), "info")),
@@ -23,7 +31,8 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	return Config{
-		LogLevel: level,
-		Port:     cmp.Or(getenv("ATOLLA_STATS_PORT"), "9199"),
+		AdminToken: adminToken,
+		LogLevel:   level,
+		Port:       cmp.Or(getenv("ATOLLA_STATS_PORT"), "9199"),
 	}, nil
 }

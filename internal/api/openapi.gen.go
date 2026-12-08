@@ -14,6 +14,10 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+const (
+	AdminTokenScopes adminTokenContextKey = "adminToken.Scopes"
+)
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -37,11 +41,50 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// Problem RFC 9457 problem details, served as `application/problem+json`.
+type Problem struct {
+	// Code A stable identifier for the problem, for clients to switch on.
+	Code string `json:"code"`
+
+	// Status The HTTP status code.
+	Status int `json:"status"`
+
+	// Title A short description of the problem.
+	Title string `json:"title"`
+}
+
+// TokenRequest defines model for TokenRequest.
+type TokenRequest struct {
+	// DeviceName Printable characters only.
+	DeviceName string `json:"device_name"`
+
+	// Username Stored lowercased.
+	Username string `json:"username"`
+}
+
+// TokenResponse defines model for TokenResponse.
+type TokenResponse struct {
+	DeviceName string `json:"device_name"`
+
+	// Token 64 hex characters. Send it as `Token <token>`.
+	Token    string `json:"token"`
+	Username string `json:"username"`
+}
+
+// adminTokenContextKey is the context key for adminToken security scheme
+type adminTokenContextKey string
+
+// PostTokensJSONRequestBody defines body for PostTokens for application/json ContentType.
+type PostTokensJSONRequestBody = TokenRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealthz Check the server is running
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
+	// PostTokens Issue a device token
+	// (POST /tokens)
+	PostTokens(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -58,6 +101,26 @@ func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealthz(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostTokens operation middleware
+func (siw *ServerInterfaceWrapper) PostTokens(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AdminTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostTokens(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -188,6 +251,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tokens", wrapper.PostTokens)
 
 	return m
 }
@@ -213,11 +277,78 @@ func (response GetHealthz200JSONResponse) VisitGetHealthzResponse(w http.Respons
 	return err
 }
 
+type PostTokensRequestObject struct {
+	Body *PostTokensJSONRequestBody
+}
+
+type PostTokensResponseObject interface {
+	VisitPostTokensResponse(w http.ResponseWriter) error
+}
+
+type PostTokens201JSONResponse TokenResponse
+
+func (response PostTokens201JSONResponse) VisitPostTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostTokens400ApplicationProblemPlusJSONResponse Problem
+
+func (response PostTokens400ApplicationProblemPlusJSONResponse) VisitPostTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostTokens401ApplicationProblemPlusJSONResponse Problem
+
+func (response PostTokens401ApplicationProblemPlusJSONResponse) VisitPostTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostTokens500ApplicationProblemPlusJSONResponse Problem
+
+func (response PostTokens500ApplicationProblemPlusJSONResponse) VisitPostTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealthz Check the server is running
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
+	// PostTokens Issue a device token
+	// (POST /tokens)
+	PostTokens(ctx context.Context, request PostTokensRequestObject) (PostTokensResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -279,6 +410,37 @@ func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthzResponseObject); ok {
 		if err := validResponse.VisitGetHealthzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostTokens operation middleware
+func (sh *strictHandler) PostTokens(w http.ResponseWriter, r *http.Request) {
+	var request PostTokensRequestObject
+
+	var body PostTokensJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostTokens(ctx, request.(PostTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostTokensResponseObject); ok {
+		if err := validResponse.VisitPostTokensResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

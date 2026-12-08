@@ -10,6 +10,8 @@ import (
 	"github.com/tx3stn/atolla-stats/internal/config"
 )
 
+const adminToken = "0123456789abcdef0123456789abcdef"
+
 func TestLoad(t *testing.T) {
 	t.Parallel()
 
@@ -18,19 +20,41 @@ func TestLoad(t *testing.T) {
 		expected      config.Config
 		expectedError error
 	}{
-		"ReturnsDefaultsWhenUnset": {
-			env:      map[string]string{},
-			expected: config.Config{LogLevel: slog.LevelInfo, Port: "9199"},
+		"ReturnsDefaultsWhenOnlyAdminTokenSet": {
+			env: map[string]string{"ATOLLA_STATS_ADMIN_TOKEN": adminToken},
+			expected: config.Config{
+				AdminToken: adminToken,
+				LogLevel:   slog.LevelInfo,
+				Port:       "9199",
+			},
 		},
 		"ReturnsValuesWhenSet": {
 			env: map[string]string{
-				"ATOLLA_STATS_LOG_LEVEL": "debug",
-				"ATOLLA_STATS_PORT":      "8080",
+				"ATOLLA_STATS_ADMIN_TOKEN": adminToken,
+				"ATOLLA_STATS_LOG_LEVEL":   "debug",
+				"ATOLLA_STATS_PORT":        "8080",
 			},
-			expected: config.Config{LogLevel: slog.LevelDebug, Port: "8080"},
+			expected: config.Config{
+				AdminToken: adminToken,
+				LogLevel:   slog.LevelDebug,
+				Port:       "8080",
+			},
+		},
+		"ReturnsErrorWhenAdminTokenMissing": {
+			env:           map[string]string{},
+			expected:      config.Config{},
+			expectedError: config.ErrInvalidAdminToken,
+		},
+		"ReturnsErrorWhenAdminTokenTooShort": {
+			env:           map[string]string{"ATOLLA_STATS_ADMIN_TOKEN": adminToken[:31]},
+			expected:      config.Config{},
+			expectedError: config.ErrInvalidAdminToken,
 		},
 		"ReturnsErrorWhenLogLevelInvalid": {
-			env:           map[string]string{"ATOLLA_STATS_LOG_LEVEL": "loud"},
+			env: map[string]string{
+				"ATOLLA_STATS_ADMIN_TOKEN": adminToken,
+				"ATOLLA_STATS_LOG_LEVEL":   "loud",
+			},
 			expected:      config.Config{},
 			expectedError: config.ErrInvalidLogLevel,
 		},

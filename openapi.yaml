@@ -43,7 +43,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
 
+  /tokens:
+    post:
+      operationId: postTokens
+      summary: Issue a device token
+      description: |
+        Creates the user if it doesn't exist, then issues a new token for the device. The token is
+        only ever returned here.
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '201':
+          description: The token was issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          description: The body isn't valid JSON, or the username or device name is invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The admin token is missing or wrong.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: The server failed to issue the token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
+  securitySchemes:
+    adminToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: The value of `ATOLLA_STATS_ADMIN_TOKEN`, sent as `Token <admin token>`.
+
   schemas:
     Health:
       type: object
@@ -52,3 +100,44 @@ components:
         status:
           type: string
           enum: [ok]
+
+    TokenRequest:
+      type: object
+      required: [username, device_name]
+      properties:
+        username:
+          type: string
+          pattern: '^[A-Za-z0-9._-]{1,64}$'
+          description: Stored lowercased.
+        device_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Printable characters only.
+
+    TokenResponse:
+      type: object
+      required: [username, device_name, token]
+      properties:
+        username:
+          type: string
+        device_name:
+          type: string
+        token:
+          type: string
+          description: 64 hex characters. Send it as `Token <token>`.
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details, served as `application/problem+json`.
+      required: [code, status, title]
+      properties:
+        code:
+          type: string
+          description: A stable identifier for the problem, for clients to switch on.
+        status:
+          type: integer
+          description: The HTTP status code.
+        title:
+          type: string
+          description: A short description of the problem.

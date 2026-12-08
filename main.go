@@ -39,7 +39,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	logger.Info("starting", slog.String("version", version))
 
-	srv := server.New(":"+cfg.Port, api.NewHandler(), logger)
+	srv := server.New(":"+cfg.Port, api.NewHandler(logger, cfg.AdminToken), logger)
 	if err := srv.Run(ctx); err != nil {
 		return fmt.Errorf("error running server: %w", err)
 	}

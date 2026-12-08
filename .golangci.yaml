@@ -22,8 +22,8 @@ linters:
           - goconst
       - path: internal/api/
         linters:
-          - godoclint
-        text: more than one godoc
+          - godoclint  # generated code confuses this linter
+          - ireturn  # oapi-codegen strict server returns interfaces
   settings:
     cyclop:
       max-complexity: 14
