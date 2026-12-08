@@ -43,8 +43,6 @@ func (s *Server) Run(ctx context.Context) error {
 	errs := make(chan error, 1)
 
 	go func() {
-		s.logger.Info("listening", slog.String("addr", s.http.Addr))
-
 		errs <- s.http.ListenAndServe()
 	}()
 

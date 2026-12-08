@@ -1,6 +1,8 @@
 package tokens_test
 
 import (
+	"context"
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"testing"
@@ -83,6 +85,16 @@ func TestServiceIssue(t *testing.T) {
 			},
 			expectedError: tokens.ErrInvalidUsername,
 		},
+		"ReturnsErrorWhenUsernameLowercasesToASCII": {
+			username:   "Kelvin",
+			deviceName: "test-device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrInvalidUsername,
+		},
 		"ReturnsErrorWhenUsernameTooLong": {
 			username:   strings.Repeat("a", 65),
 			deviceName: "test-device",
@@ -144,4 +156,23 @@ func TestServiceIssue(t *testing.T) {
 			assert.Equal(t, tc.expected, actual)
 		})
 	}
+}
+
+func TestServiceIssueStoresTokenHash(t *testing.T) {
+	t.Parallel()
+
+	var stored []byte
+
+	repo := tokenstest.NewMockRepository(t)
+	repo.EXPECT().
+		StoreToken(mock.Anything, "test-user", "test-device", mock.Anything).
+		Run(func(_ context.Context, _, _ string, hash []byte) { stored = hash }).
+		Return(nil).
+		Once()
+
+	issued, err := tokens.NewService(repo).Issue(t.Context(), "test-user", "test-device")
+	require.NoError(t, err)
+
+	expected := sha256.Sum256([]byte(issued.Token))
+	assert.Equal(t, expected[:], stored)
 }

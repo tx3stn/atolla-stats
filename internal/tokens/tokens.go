@@ -14,7 +14,7 @@ import (
 const tokenBytes = 32
 
 var (
-	usernamePattern   = regexp.MustCompile(`^[a-z0-9._-]{1,64}$`)
+	usernamePattern   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 	deviceNamePattern = regexp.MustCompile(`^[A-Za-z0-9._' -]{1,64}$`)
 )
 
@@ -44,10 +44,11 @@ func NewService(repo Repository) Service {
 // Issue creates a token for the user's device, creating the user if missing. Only the
 // token's SHA-256 hash is stored, so the returned token can't be recovered later.
 func (s Service) Issue(ctx context.Context, username, deviceName string) (Issued, error) {
-	username = strings.ToLower(username)
 	if !usernamePattern.MatchString(username) {
 		return Issued{}, ErrInvalidUsername
 	}
+
+	username = strings.ToLower(username)
 
 	if !deviceNamePattern.MatchString(deviceName) {
 		return Issued{}, ErrInvalidDeviceName

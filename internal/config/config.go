@@ -21,7 +21,11 @@ type Config struct {
 func Load(getenv func(string) string) (Config, error) {
 	adminToken := getenv("ATOLLA_STATS_ADMIN_TOKEN")
 	if len(adminToken) < minAdminTokenLength {
-		return Config{}, ErrInvalidAdminToken
+		return Config{}, fmt.Errorf(
+			"%w: must be at least %d characters",
+			ErrInvalidAdminToken,
+			minAdminTokenLength,
+		)
 	}
 
 	var level slog.Level

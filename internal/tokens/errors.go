@@ -4,9 +4,8 @@ package tokens
 type Error uint8
 
 const (
-	// ErrInvalidUsername is returned when the lowercased username doesn't match
-	// ^[a-z0-9._-]{1,64}$.
-	ErrInvalidUsername Error = iota
+	// ErrInvalidUsername is returned when the username doesn't match ^[A-Za-z0-9._-]{1,64}$.
+	ErrInvalidUsername Error = iota + 1
 	// ErrInvalidDeviceName is returned when the device name doesn't match
 	// ^[A-Za-z0-9._' -]{1,64}$.
 	ErrInvalidDeviceName
