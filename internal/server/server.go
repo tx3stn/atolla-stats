@@ -48,7 +48,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	select {
 	case err := <-errs:
-		return fmt.Errorf("error serving: %w", err)
+		return fmt.Errorf("serving: %w", err)
 	case <-ctx.Done():
 	}
 
@@ -58,7 +58,7 @@ func (s *Server) Run(ctx context.Context) error {
 	defer cancel()
 
 	if err := s.http.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("error shutting down: %w", err)
+		return fmt.Errorf("shutting down: %w", err)
 	}
 
 	return nil

@@ -1,9 +1,10 @@
-// package main is the entrypoint for the service.
+// Atolla-stats collects listens from atolla and other ListenBrainz clients.
 package main
 
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -21,29 +22,42 @@ import (
 var version = "dev"
 
 func main() {
-	cfg, err := config.Load(os.Getenv)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "loading config: %v\n", err)
-		os.Exit(1)
-	}
-
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
-
-	if err := run(cfg, logger); err != nil {
-		logger.Error("service stopped", slog.Any("error", err))
+	if err := Run(context.Background(), os.Getenv, os.Stderr); err != nil {
 		os.Exit(1)
 	}
 }
 
-func run(cfg config.Config, logger *slog.Logger) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+// Run serves until ctx is done or the process gets SIGINT or SIGTERM. It writes any
+// error to stderr before returning it, so main only has to set the exit code.
+func Run(ctx context.Context, getenv func(string) string, stderr io.Writer) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		err = fmt.Errorf("loading config: %w", err)
+		_, _ = fmt.Fprintln(stderr, err)
+
+		return err
+	}
+
+	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+
+	if err := serve(ctx, cfg, logger); err != nil {
+		logger.Error("service stopped", slog.Any("error", err))
+
+		return err
+	}
+
+	return nil
+}
+
+func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	logger.Info("starting", slog.String("version", version))
 
 	db, err := store.Open(ctx, cfg.DBPath)
 	if err != nil {
-		return fmt.Errorf("error opening store: %w", err)
+		return fmt.Errorf("opening store: %w", err)
 	}
 
 	defer func() {
@@ -56,7 +70,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	srv := server.New(":"+cfg.Port, handler, logger)
 	if err := srv.Run(ctx); err != nil {
-		return fmt.Errorf("error running server: %w", err)
+		return fmt.Errorf("running server: %w", err)
 	}
 
 	return nil

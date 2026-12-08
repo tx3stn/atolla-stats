@@ -30,7 +30,7 @@ func (h handler) PostTokens(
 			Title:  "invalid device name",
 		}, nil
 	case err != nil:
-		return nil, fmt.Errorf("error issuing token: %w", err)
+		return nil, fmt.Errorf("issuing token: %w", err)
 	}
 
 	return PostTokens201JSONResponse{
