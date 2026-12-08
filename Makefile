@@ -25,6 +25,10 @@ generate-mocks:
 generate-openapi:
 	go tool oapi-codegen -config oapi-codegen.yaml openapi.yaml
 
+.PHONY: generate-sqlc
+generate-sqlc:
+	CGO_ENABLED=0 go tool sqlc generate
+
 .PHONY: lint
 lint:
 	golangci-lint fmt ./...

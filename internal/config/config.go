@@ -12,6 +12,7 @@ const minAdminTokenLength = 32
 // Config holds the service settings.
 type Config struct {
 	AdminToken string
+	DBPath     string
 	LogLevel   slog.Level
 	Port       string
 }
@@ -32,6 +33,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 	return Config{
 		AdminToken: adminToken,
+		DBPath:     cmp.Or(getenv("ATOLLA_STATS_DB_PATH"), "atolla-stats.db"),
 		LogLevel:   level,
 		Port:       cmp.Or(getenv("ATOLLA_STATS_PORT"), "9199"),
 	}, nil

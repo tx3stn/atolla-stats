@@ -24,6 +24,7 @@ func TestLoad(t *testing.T) {
 			env: map[string]string{"ATOLLA_STATS_ADMIN_TOKEN": adminToken},
 			expected: config.Config{
 				AdminToken: adminToken,
+				DBPath:     "atolla-stats.db",
 				LogLevel:   slog.LevelInfo,
 				Port:       "9199",
 			},
@@ -31,11 +32,13 @@ func TestLoad(t *testing.T) {
 		"ReturnsValuesWhenSet": {
 			env: map[string]string{
 				"ATOLLA_STATS_ADMIN_TOKEN": adminToken,
+				"ATOLLA_STATS_DB_PATH":     "/data/atolla-stats.db",
 				"ATOLLA_STATS_LOG_LEVEL":   "debug",
 				"ATOLLA_STATS_PORT":        "8080",
 			},
 			expected: config.Config{
 				AdminToken: adminToken,
+				DBPath:     "/data/atolla-stats.db",
 				LogLevel:   slog.LevelDebug,
 				Port:       "8080",
 			},

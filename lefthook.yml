@@ -10,6 +10,9 @@ pre-push:
 
     generate:openapi:
       run: make generate-openapi
+
+    generate:sqlc:
+      run: make generate-sqlc
       
     lint:docker:
       glob: Dockerfile
