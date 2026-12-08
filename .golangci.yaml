@@ -20,6 +20,10 @@ linters:
           - err113
           - gochecknoglobals
           - goconst
+      - path: internal/api/
+        linters:
+          - godoclint
+        text: more than one godoc
   settings:
     cyclop:
       max-complexity: 14

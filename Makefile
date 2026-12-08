@@ -13,6 +13,10 @@ build:
 	@go mod tidy
 	$(goreleaser) build --snapshot --single-target --clean --output .
 
+.PHONY: generate-openapi
+generate-openapi:
+	go tool oapi-codegen -config oapi-codegen.yaml openapi.yaml
+
 .PHONY: lint
 lint:
 	golangci-lint fmt ./...

@@ -1,0 +1,54 @@
+openapi: 3.1.0
+
+info:
+  title: atolla-stats API
+  version: '1'
+  summary: Collects listens from atolla and other ListenBrainz clients.
+  contact:
+    email: no@email.com
+    name: atolla-stats
+    url: https://github.com/tx3stn/atolla-stats
+  license:
+    name: GPL-3.0-only
+    url: https://www.gnu.org/licenses/gpl-3.0.html
+  description: |
+    A listenbrainz compatible scobble collector with support for additional_fields.
+
+    The perfect companion to atolla https://github.com/tx3stn/atolla for more detailed
+    playback data.
+
+servers:
+  - url: http://{host}:{port}
+    description: The atolla stats instance.
+    variables:
+      host:
+        default: 127.0.0.1
+        description: The address the server is bound to.
+      port:
+        default: '9199'
+        description: The server port.
+    x-lint-ignore: owasp-security-hosts-https-oas3
+
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Check the server is running
+      description: Returns 200 while the server is up. It doesn't check the database.
+      responses:
+        '200':
+          description: The server is running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]

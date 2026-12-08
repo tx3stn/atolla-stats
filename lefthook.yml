@@ -5,6 +5,9 @@ pre-push:
   fail_on_changes: always
   fail_on_changes_diff: true
   commands:
+    generate:openapi:
+      run: make generate-openapi
+      
     lint:docker:
       glob: Dockerfile
       run: hadolint Dockerfile
