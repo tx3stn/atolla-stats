@@ -33,6 +33,7 @@ func New(addr string, handler http.Handler, logger *slog.Logger) *Server {
 			ReadTimeout:       readTimeout,
 			WriteTimeout:      writeTimeout,
 			IdleTimeout:       idleTimeout,
+			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		},
 		logger: logger,
 	}
