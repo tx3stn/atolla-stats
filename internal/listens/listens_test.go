@@ -2,6 +2,7 @@ package listens_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,19 +25,21 @@ func TestServiceSubmit(t *testing.T) {
 
 	now := time.Now().Unix()
 	valid := listens.Listen{
-		ListenedAt:     new(int64(1765195200)),
-		ArtistName:     "Test Artist",
-		TrackName:      "Test Track",
-		ReleaseName:    "Test Release",
-		AdditionalInfo: map[string]any{"submission_client": "test-client"},
+		ListenedAt:       new(int64(1765195200)),
+		ArtistName:       "Test Artist",
+		TrackName:        "Test Track",
+		ReleaseName:      "Test Release",
+		SubmissionClient: "test-client",
+		AdditionalInfo:   []byte(`{"submission_client":"test-client"}`),
 	}
 	validRecord := listens.Record{
-		ListenedAt:     1765195200,
-		ArtistName:     "Test Artist",
-		TrackName:      "Test Track",
-		ReleaseName:    "Test Release",
-		AdditionalInfo: map[string]any{"submission_client": "test-client"},
-		DedupeKey:      "name:test artist␟test track",
+		ListenedAt:       1765195200,
+		ArtistName:       "Test Artist",
+		TrackName:        "Test Track",
+		ReleaseName:      "Test Release",
+		SubmissionClient: "test-client",
+		AdditionalInfo:   []byte(`{"submission_client":"test-client"}`),
+		DedupeKey:        "name:test artist␟test track",
 	}
 	playingNow := listens.Listen{ArtistName: "Test Artist", TrackName: "Test Track"}
 	withListenedAt := func(listenedAt int64) listens.Listen {
@@ -221,6 +224,292 @@ func TestServiceSubmit(t *testing.T) {
 			err := listens.NewService(tc.repo(t)).
 				Submit(t.Context(), userID, tokenID, tc.listenType, tc.listens)
 			require.ErrorIs(t, err, tc.expectedError)
+		})
+	}
+}
+
+const testMBID = "0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b"
+
+func baseListen() listens.Listen {
+	return listens.Listen{
+		ListenedAt: new(int64(1765195200)),
+		ArtistName: "Test Artist",
+		TrackName:  "Test Track",
+	}
+}
+
+func baseRecord() listens.Record {
+	return listens.Record{
+		ListenedAt: 1765195200,
+		ArtistName: "Test Artist",
+		TrackName:  "Test Track",
+		DedupeKey:  "name:test artist␟test track",
+	}
+}
+
+func TestServiceSubmitRejectsAdditionalInfo(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		modify        func(listen *listens.Listen)
+		expectedError listens.Error
+	}{
+		"ReturnsErrorWhenTagsOver50": {
+			modify:        func(listen *listens.Listen) { listen.Tags = make([]string, 51) },
+			expectedError: listens.ErrTooManyTags,
+		},
+		"ReturnsErrorWhenTagOver64Characters": {
+			modify: func(listen *listens.Listen) {
+				listen.Tags = []string{strings.Repeat("a", 65)}
+			},
+			expectedError: listens.ErrTagTooLong,
+		},
+		"ReturnsErrorWhenDurationAndDurationMsSent": {
+			modify: func(listen *listens.Listen) {
+				listen.Duration = new(int64(215))
+				listen.DurationMs = new(int64(215000))
+			},
+			expectedError: listens.ErrDurationAndDurationMs,
+		},
+		"ReturnsErrorWhenDurationZero": {
+			modify:        func(listen *listens.Listen) { listen.Duration = new(int64(0)) },
+			expectedError: listens.ErrDurationInvalid,
+		},
+		"ReturnsErrorWhenDurationOver24Days": {
+			modify:        func(listen *listens.Listen) { listen.Duration = new(int64(2073601)) },
+			expectedError: listens.ErrDurationTooLarge,
+		},
+		"ReturnsErrorWhenDurationMsNegative": {
+			modify:        func(listen *listens.Listen) { listen.DurationMs = new(int64(-1)) },
+			expectedError: listens.ErrDurationMsInvalid,
+		},
+		"ReturnsErrorWhenDurationMsOver24Days": {
+			modify:        func(listen *listens.Listen) { listen.DurationMs = new(int64(2073600001)) },
+			expectedError: listens.ErrDurationMsTooLarge,
+		},
+		"ReturnsErrorWhenDurationPlayedAndDurationPlayedMsSent": {
+			modify: func(listen *listens.Listen) {
+				listen.DurationPlayed = new(int64(200))
+				listen.DurationPlayedMs = new(int64(200000))
+			},
+			expectedError: listens.ErrDurationPlayedAndDurationPlayedMs,
+		},
+		"ReturnsErrorWhenDurationPlayedZero": {
+			modify:        func(listen *listens.Listen) { listen.DurationPlayed = new(int64(0)) },
+			expectedError: listens.ErrDurationPlayedInvalid,
+		},
+		"ReturnsErrorWhenDurationPlayedOver24Days": {
+			modify:        func(listen *listens.Listen) { listen.DurationPlayed = new(int64(2073601)) },
+			expectedError: listens.ErrDurationPlayedTooLarge,
+		},
+		"ReturnsErrorWhenDurationPlayedMsZero": {
+			modify:        func(listen *listens.Listen) { listen.DurationPlayedMs = new(int64(0)) },
+			expectedError: listens.ErrDurationPlayedMsInvalid,
+		},
+		"ReturnsErrorWhenDurationPlayedMsOver24Days": {
+			modify: func(listen *listens.Listen) {
+				listen.DurationPlayedMs = new(int64(2073600001))
+			},
+			expectedError: listens.ErrDurationPlayedMsTooLarge,
+		},
+		"ReturnsErrorWhenReleaseMBIDInvalid": {
+			modify:        func(listen *listens.Listen) { listen.ReleaseMBID = "not-a-uuid" },
+			expectedError: listens.ErrReleaseMBIDInvalid,
+		},
+		"ReturnsErrorWhenRecordingMBIDInvalid": {
+			modify:        func(listen *listens.Listen) { listen.RecordingMBID = "not-a-uuid" },
+			expectedError: listens.ErrRecordingMBIDInvalid,
+		},
+		"ReturnsErrorWhenReleaseGroupMBIDInvalid": {
+			modify:        func(listen *listens.Listen) { listen.ReleaseGroupMBID = "not-a-uuid" },
+			expectedError: listens.ErrReleaseGroupMBIDInvalid,
+		},
+		"ReturnsErrorWhenTrackMBIDInvalid": {
+			modify:        func(listen *listens.Listen) { listen.TrackMBID = "not-a-uuid" },
+			expectedError: listens.ErrTrackMBIDInvalid,
+		},
+		"ReturnsErrorWhenArtistMBIDInvalid": {
+			modify: func(listen *listens.Listen) {
+				listen.ArtistMBIDs = []string{testMBID, "not-a-uuid"}
+			},
+			expectedError: listens.ErrArtistMBIDsInvalid,
+		},
+		"ReturnsErrorWhenWorkMBIDInvalid": {
+			modify:        func(listen *listens.Listen) { listen.WorkMBIDs = []string{"not-a-uuid"} },
+			expectedError: listens.ErrWorkMBIDsInvalid,
+		},
+		"ReturnsErrorWhenMediaServerUnknown": {
+			modify:        func(listen *listens.Listen) { listen.MediaServer = new("plex") },
+			expectedError: listens.ErrMediaServerInvalid,
+		},
+		"ReturnsErrorWhenMediaServerEmpty": {
+			modify:        func(listen *listens.Listen) { listen.MediaServer = new("") },
+			expectedError: listens.ErrMediaServerInvalid,
+		},
+		"ReturnsTagErrorBeforeDurationError": {
+			modify: func(listen *listens.Listen) {
+				listen.Tags = make([]string, 51)
+				listen.Duration = new(int64(0))
+			},
+			expectedError: listens.ErrTooManyTags,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			listen := baseListen()
+			tc.modify(&listen)
+
+			err := listens.NewService(listenstest.NewMockRepository(t)).
+				Submit(t.Context(), userID, tokenID, listens.TypeSingle, []listens.Listen{listen})
+			require.ErrorIs(t, err, listens.ListenError{Index: 0, Err: tc.expectedError})
+		})
+	}
+}
+
+func TestServiceSubmitStoresRecord(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		modify func(listen *listens.Listen)
+		expect func(record *listens.Record)
+	}{
+		"ConvertsSecondsToMilliseconds": {
+			modify: func(listen *listens.Listen) {
+				listen.Duration = new(int64(215))
+				listen.DurationPlayed = new(int64(200))
+			},
+			expect: func(record *listens.Record) {
+				record.DurationMs = 215000
+				record.DurationPlayedMs = 200000
+			},
+		},
+		"KeepsMilliseconds": {
+			modify: func(listen *listens.Listen) {
+				listen.DurationMs = new(int64(215000))
+				listen.DurationPlayedMs = new(int64(200000))
+			},
+			expect: func(record *listens.Record) {
+				record.DurationMs = 215000
+				record.DurationPlayedMs = 200000
+			},
+		},
+		"DropsEmptyMBIDs": {
+			modify: func(listen *listens.Listen) {
+				listen.RecordingMBID = ""
+				listen.ArtistMBIDs = []string{"", testMBID}
+				listen.WorkMBIDs = []string{""}
+			},
+			expect: func(record *listens.Record) {
+				record.Artists = []listens.Artist{
+					{Kind: listens.ArtistKindMusicBrainz, ID: testMBID},
+				}
+			},
+		},
+		"AcceptsMBIDInEveryUUIDForm": {
+			modify: func(listen *listens.Listen) {
+				listen.ReleaseMBID = "{" + testMBID + "}"
+				listen.RecordingMBID = "urn:uuid:" + testMBID
+				listen.ReleaseGroupMBID = strings.ToUpper(strings.ReplaceAll(testMBID, "-", ""))
+			},
+			expect: func(record *listens.Record) {
+				record.ReleaseMBID = "{" + testMBID + "}"
+				record.RecordingMBID = "urn:uuid:" + testMBID
+				record.ReleaseGroupMBID = strings.ToUpper(strings.ReplaceAll(testMBID, "-", ""))
+				record.DedupeKey = "mbid:urn:uuid:" + testMBID
+			},
+		},
+		"AcceptsTagOf64MultibyteCharacters": {
+			modify: func(listen *listens.Listen) {
+				listen.Tags = []string{strings.Repeat("é", 64)}
+			},
+			expect: func(record *listens.Record) {
+				record.Tags = []string{strings.Repeat("é", 64)}
+			},
+		},
+		"StoresEveryKeyAndUsesMediaServerIDsForDedupeKey": {
+			modify: func(listen *listens.Listen) {
+				listen.DurationMs = new(int64(215000))
+				listen.DurationPlayedMs = new(int64(200000))
+				listen.RecordingMBID = testMBID
+				listen.ReleaseMBID = testMBID
+				listen.ReleaseGroupMBID = testMBID
+				listen.TrackMBID = testMBID
+				listen.ArtistMBIDs = []string{testMBID}
+				listen.WorkMBIDs = []string{testMBID}
+				listen.Tags = []string{"rock"}
+				listen.SubmissionClient = "atolla"
+				listen.SubmissionClientVersion = "1.0.0"
+				listen.MediaServer = new("jellyfin")
+				listen.MediaServerID = "test-server"
+				listen.MediaServerItemID = "test-item"
+				listen.MediaServerAlbumID = "test-album"
+				listen.MediaServerPlaylistID = "test-playlist"
+				listen.MediaServerArtistIDs = []string{"test-artist"}
+				listen.MediaServerAlbumArtistIDs = []string{"test-album-artist"}
+			},
+			expect: func(record *listens.Record) {
+				record.DurationMs = 215000
+				record.DurationPlayedMs = 200000
+				record.RecordingMBID = testMBID
+				record.ReleaseMBID = testMBID
+				record.ReleaseGroupMBID = testMBID
+				record.Tags = []string{"rock"}
+				record.SubmissionClient = "atolla"
+				record.SubmissionClientVersion = "1.0.0"
+				record.MediaServer = "jellyfin"
+				record.MediaServerID = "test-server"
+				record.MediaServerItemID = "test-item"
+				record.MediaServerAlbumID = "test-album"
+				record.MediaServerPlaylistID = "test-playlist"
+				record.Artists = []listens.Artist{
+					{Kind: listens.ArtistKindMediaServer, ID: "test-artist"},
+					{Kind: listens.ArtistKindMediaServerAlbum, ID: "test-album-artist"},
+					{Kind: listens.ArtistKindMusicBrainz, ID: testMBID},
+				}
+				record.DedupeKey = "ms:test-server:test-item"
+			},
+		},
+		"UsesRecordingMBIDForDedupeKeyWhenMediaServerItemIDMissing": {
+			modify: func(listen *listens.Listen) {
+				listen.MediaServerID = "test-server"
+				listen.RecordingMBID = testMBID
+			},
+			expect: func(record *listens.Record) {
+				record.MediaServerID = "test-server"
+				record.RecordingMBID = testMBID
+				record.DedupeKey = "mbid:" + testMBID
+			},
+		},
+		"UsesNamesForDedupeKeyWhenNoIDs": {
+			modify: func(_ *listens.Listen) {},
+			expect: func(_ *listens.Record) {},
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			listen := baseListen()
+			tc.modify(&listen)
+
+			expected := baseRecord()
+			tc.expect(&expected)
+
+			repo := listenstest.NewMockRepository(t)
+			repo.EXPECT().
+				StoreListens(mock.Anything, userID, tokenID, []listens.Record{expected}).
+				Return(nil).
+				Once()
+
+			require.NoError(
+				t,
+				listens.NewService(repo).
+					Submit(t.Context(), userID, tokenID, listens.TypeSingle, []listens.Listen{listen}),
+			)
 		})
 	}
 }

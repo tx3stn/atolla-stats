@@ -426,13 +426,217 @@ components:
 
     AdditionalInfo:
       type: object
-      description: Anything else about the listen. Stored as JSON.
+      description: |
+        Anything else about the listen, stored as JSON. The keys listed here are also stored in
+        their own columns. The `media_server` keys are atolla's, the rest are ListenBrainz's.
       x-lint-ignore:
         - owasp-no-additionalProperties
         - owasp-constrained-additionalProperties
       additionalProperties: true
       examples:
         - submission_client: atolla
+          duration_ms: 215000
+          media_server: jellyfin
+          media_server_id: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          media_server_item_id: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+      properties:
+        duration:
+          x-lint-ignore: camel-case-properties
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2073600
+          description: The track's length in seconds. Not allowed with `duration_ms`.
+          examples:
+            - 215
+        duration_ms:
+          x-lint-ignore: camel-case-properties
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2073600000
+          description: The track's length in milliseconds. Not allowed with `duration`.
+          examples:
+            - 215000
+        duration_played:
+          x-lint-ignore: camel-case-properties
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2073600
+          description: How long the track was played, in seconds. Not allowed with `duration_played_ms`.
+          examples:
+            - 200
+        duration_played_ms:
+          x-lint-ignore: camel-case-properties
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2073600000
+          description: How long the track was played, in milliseconds. Not allowed with `duration_played`.
+          examples:
+            - 200000
+        recording_mbid:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The MusicBrainz recording id. An empty string is ignored.
+          examples:
+            - 0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b
+        release_mbid:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The MusicBrainz release id. An empty string is ignored.
+          examples:
+            - 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+        release_group_mbid:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The MusicBrainz release group id. An empty string is ignored.
+          examples:
+            - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+        track_mbid:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The MusicBrainz track id. An empty string is ignored.
+          examples:
+            - 3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f
+        artist_mbids:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-array-limit
+          type: array
+          description: The MusicBrainz artist ids. Empty strings are ignored.
+          items:
+            x-lint-ignore:
+              - owasp-string-limit
+              - owasp-string-restricted
+            type: string
+          examples:
+            - - 4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a
+        work_mbids:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-array-limit
+          type: array
+          description: The MusicBrainz work ids. Empty strings are ignored.
+          items:
+            x-lint-ignore:
+              - owasp-string-limit
+              - owasp-string-restricted
+            type: string
+          examples:
+            - - 5e6f7a8b-9c0d-4e1f-2a3b-4c5d6e7f8a9b
+        tags:
+          type: array
+          maxItems: 50
+          description: At most 50 tags, each at most 64 characters.
+          items:
+            x-lint-ignore: owasp-string-restricted
+            type: string
+            maxLength: 64
+          examples:
+            - - rock
+        submission_client:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The app that sent the listen.
+          examples:
+            - atolla
+        submission_client_version:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The version of the app that sent the listen.
+          examples:
+            - 1.0.0
+        media_server:
+          x-lint-ignore: camel-case-properties
+          type: string
+          enum:
+            - jellyfin
+            - opensubsonic
+          description: The kind of media server the track was played from.
+          examples:
+            - jellyfin
+        media_server_id:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: Which media server the track was played from, as atolla identifies it.
+          examples:
+            - 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+        media_server_item_id:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The track's id on the media server.
+          examples:
+            - 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+        media_server_album_id:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The album's id on the media server.
+          examples:
+            - 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+        media_server_playlist_id:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The id of the playlist the track was played from, if any.
+          examples:
+            - 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
+        media_server_artist_ids:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-array-limit
+          type: array
+          description: The track artists' ids on the media server.
+          items:
+            x-lint-ignore:
+              - owasp-string-limit
+              - owasp-string-restricted
+            type: string
+          examples:
+            - - 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+        media_server_album_artist_ids:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-array-limit
+          type: array
+          description: The album artists' ids on the media server.
+          items:
+            x-lint-ignore:
+              - owasp-string-limit
+              - owasp-string-restricted
+            type: string
+          examples:
+            - - 2c6d0e5f7a9b8c1d3e4f5a6b7c8d9e0f
 
     SubmitListensResponse:
       type: object

@@ -10,7 +10,7 @@ import (
 	"database/sql"
 )
 
-const createListen = `-- name: CreateListen :exec
+const createListen = `-- name: CreateListen :one
 INSERT INTO
     listens (
         user_id,
@@ -20,27 +20,52 @@ INSERT INTO
         artist_name,
         track_name,
         release_name,
+        duration_ms,
+        duration_played_ms,
+        recording_mbid,
+        release_mbid,
+        release_group_mbid,
+        media_server,
+        media_server_id,
+        media_server_item_id,
+        media_server_album_id,
+        media_server_playlist_id,
+        submission_client,
+        submission_client_version,
         additional_info,
         dedupe_key
     )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (user_id, listened_at, dedupe_key) DO NOTHING
+RETURNING id
 `
 
 type CreateListenParams struct {
-	UserID         int64
-	TokenID        sql.NullInt64
-	ListenedAt     int64
-	ReceivedAt     int64
-	ArtistName     string
-	TrackName      string
-	ReleaseName    sql.NullString
-	AdditionalInfo sql.NullString
-	DedupeKey      string
+	UserID                  int64
+	TokenID                 sql.NullInt64
+	ListenedAt              int64
+	ReceivedAt              int64
+	ArtistName              string
+	TrackName               string
+	ReleaseName             sql.NullString
+	DurationMs              sql.NullInt64
+	DurationPlayedMs        sql.NullInt64
+	RecordingMbid           sql.NullString
+	ReleaseMbid             sql.NullString
+	ReleaseGroupMbid        sql.NullString
+	MediaServer             sql.NullString
+	MediaServerID           sql.NullString
+	MediaServerItemID       sql.NullString
+	MediaServerAlbumID      sql.NullString
+	MediaServerPlaylistID   sql.NullString
+	SubmissionClient        sql.NullString
+	SubmissionClientVersion sql.NullString
+	AdditionalInfo          sql.NullString
+	DedupeKey               string
 }
 
-func (q *Queries) CreateListen(ctx context.Context, arg CreateListenParams) error {
-	_, err := q.db.ExecContext(ctx, createListen,
+func (q *Queries) CreateListen(ctx context.Context, arg CreateListenParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, createListen,
 		arg.UserID,
 		arg.TokenID,
 		arg.ListenedAt,
@@ -48,9 +73,56 @@ func (q *Queries) CreateListen(ctx context.Context, arg CreateListenParams) erro
 		arg.ArtistName,
 		arg.TrackName,
 		arg.ReleaseName,
+		arg.DurationMs,
+		arg.DurationPlayedMs,
+		arg.RecordingMbid,
+		arg.ReleaseMbid,
+		arg.ReleaseGroupMbid,
+		arg.MediaServer,
+		arg.MediaServerID,
+		arg.MediaServerItemID,
+		arg.MediaServerAlbumID,
+		arg.MediaServerPlaylistID,
+		arg.SubmissionClient,
+		arg.SubmissionClientVersion,
 		arg.AdditionalInfo,
 		arg.DedupeKey,
 	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createListenArtist = `-- name: CreateListenArtist :exec
+INSERT INTO listen_artists (listen_id, kind, artist_id)
+VALUES (?, ?, ?)
+ON CONFLICT (listen_id, kind, artist_id) DO NOTHING
+`
+
+type CreateListenArtistParams struct {
+	ListenID int64
+	Kind     string
+	ArtistID string
+}
+
+func (q *Queries) CreateListenArtist(ctx context.Context, arg CreateListenArtistParams) error {
+	_, err := q.db.ExecContext(ctx, createListenArtist, arg.ListenID, arg.Kind, arg.ArtistID)
+	return err
+}
+
+const createListenTag = `-- name: CreateListenTag :exec
+INSERT INTO listen_tags (listen_id, tag)
+VALUES (?, ?)
+ON CONFLICT (listen_id, tag) DO NOTHING
+`
+
+type CreateListenTagParams struct {
+	ListenID int64
+	Tag      string
+}
+
+func (q *Queries) CreateListenTag(ctx context.Context, arg CreateListenTagParams) error {
+	_, err := q.db.ExecContext(ctx, createListenTag, arg.ListenID, arg.Tag)
 	return err
 }
 

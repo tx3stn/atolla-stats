@@ -9,16 +9,39 @@ import (
 )
 
 type Listen struct {
-	ID             int64
-	UserID         int64
-	TokenID        sql.NullInt64
-	ListenedAt     int64
-	ReceivedAt     int64
-	ArtistName     string
-	TrackName      string
-	ReleaseName    sql.NullString
-	AdditionalInfo sql.NullString
-	DedupeKey      string
+	ID                      int64
+	UserID                  int64
+	TokenID                 sql.NullInt64
+	ListenedAt              int64
+	ReceivedAt              int64
+	ArtistName              string
+	TrackName               string
+	ReleaseName             sql.NullString
+	DurationMs              sql.NullInt64
+	DurationPlayedMs        sql.NullInt64
+	RecordingMbid           sql.NullString
+	ReleaseMbid             sql.NullString
+	ReleaseGroupMbid        sql.NullString
+	MediaServer             sql.NullString
+	MediaServerID           sql.NullString
+	MediaServerItemID       sql.NullString
+	MediaServerAlbumID      sql.NullString
+	MediaServerPlaylistID   sql.NullString
+	SubmissionClient        sql.NullString
+	SubmissionClientVersion sql.NullString
+	AdditionalInfo          sql.NullString
+	DedupeKey               string
+}
+
+type ListenArtist struct {
+	ListenID int64
+	Kind     string
+	ArtistID string
+}
+
+type ListenTag struct {
+	ListenID int64
+	Tag      string
 }
 
 type Token struct {

@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -146,32 +145,59 @@ func (s *Store) StoreListens(
 	receivedAt := time.Now().Unix()
 
 	for _, record := range records {
-		var additionalInfo sql.NullString
-
-		if record.AdditionalInfo != nil {
-			raw, err := json.Marshal(record.AdditionalInfo, json.Deterministic(true))
-			if err != nil {
-				return fmt.Errorf("encoding additional_info: %w", err)
-			}
-
-			additionalInfo = sql.NullString{String: string(raw), Valid: true}
+		listenID, err := queries.CreateListen(ctx, sqlite.CreateListenParams{
+			UserID:                  userID,
+			TokenID:                 sql.NullInt64{Int64: tokenID, Valid: true},
+			ListenedAt:              record.ListenedAt,
+			ReceivedAt:              receivedAt,
+			ArtistName:              record.ArtistName,
+			TrackName:               record.TrackName,
+			ReleaseName:             nullString(record.ReleaseName),
+			DurationMs:              nullInt64(record.DurationMs),
+			DurationPlayedMs:        nullInt64(record.DurationPlayedMs),
+			RecordingMbid:           nullString(record.RecordingMBID),
+			ReleaseMbid:             nullString(record.ReleaseMBID),
+			ReleaseGroupMbid:        nullString(record.ReleaseGroupMBID),
+			MediaServer:             nullString(record.MediaServer),
+			MediaServerID:           nullString(record.MediaServerID),
+			MediaServerItemID:       nullString(record.MediaServerItemID),
+			MediaServerAlbumID:      nullString(record.MediaServerAlbumID),
+			MediaServerPlaylistID:   nullString(record.MediaServerPlaylistID),
+			SubmissionClient:        nullString(record.SubmissionClient),
+			SubmissionClientVersion: nullString(record.SubmissionClientVersion),
+			AdditionalInfo: sql.NullString{
+				String: string(record.AdditionalInfo),
+				Valid:  record.AdditionalInfo != nil,
+			},
+			DedupeKey: record.DedupeKey,
+		})
+		// No row comes back when the listen duplicates a stored one, so it's skipped along
+		// with its artists and tags.
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
 		}
 
-		if err := queries.CreateListen(ctx, sqlite.CreateListenParams{
-			UserID:     userID,
-			TokenID:    sql.NullInt64{Int64: tokenID, Valid: true},
-			ListenedAt: record.ListenedAt,
-			ReceivedAt: receivedAt,
-			ArtistName: record.ArtistName,
-			TrackName:  record.TrackName,
-			ReleaseName: sql.NullString{
-				String: record.ReleaseName,
-				Valid:  record.ReleaseName != "",
-			},
-			AdditionalInfo: additionalInfo,
-			DedupeKey:      record.DedupeKey,
-		}); err != nil {
+		if err != nil {
 			return fmt.Errorf("creating listen: %w", err)
+		}
+
+		for _, artist := range record.Artists {
+			if err := queries.CreateListenArtist(ctx, sqlite.CreateListenArtistParams{
+				ListenID: listenID,
+				Kind:     string(artist.Kind),
+				ArtistID: artist.ID,
+			}); err != nil {
+				return fmt.Errorf("creating listen artist: %w", err)
+			}
+		}
+
+		for _, tag := range record.Tags {
+			if err := queries.CreateListenTag(ctx, sqlite.CreateListenTagParams{
+				ListenID: listenID,
+				Tag:      tag,
+			}); err != nil {
+				return fmt.Errorf("creating listen tag: %w", err)
+			}
 		}
 	}
 
@@ -180,4 +206,14 @@ func (s *Store) StoreListens(
 	}
 
 	return nil
+}
+
+// nullString stores an empty string, which means the key wasn't sent, as NULL.
+func nullString(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
+}
+
+// nullInt64 stores a zero, which means the key wasn't sent, as NULL.
+func nullInt64(i int64) sql.NullInt64 {
+	return sql.NullInt64{Int64: i, Valid: i != 0}
 }

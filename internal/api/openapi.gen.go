@@ -20,6 +20,24 @@ const (
 	DeviceTokenScopes deviceTokenContextKey = "deviceToken.Scopes"
 )
 
+// Defines values for AdditionalInfoMediaServer.
+const (
+	AdditionalInfoMediaServerJellyfin     AdditionalInfoMediaServer = "jellyfin"
+	AdditionalInfoMediaServerOpensubsonic AdditionalInfoMediaServer = "opensubsonic"
+)
+
+// Valid indicates whether the value is a known member of the AdditionalInfoMediaServer enum.
+func (e AdditionalInfoMediaServer) Valid() bool {
+	switch e {
+	case AdditionalInfoMediaServerJellyfin:
+		return true
+	case AdditionalInfoMediaServerOpensubsonic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -134,10 +152,117 @@ func (e ValidateTokenResponseMessage) Valid() bool {
 	}
 }
 
-// AdditionalInfo Anything else about the listen. Stored as JSON.
+// AdditionalInfo Anything else about the listen, stored as JSON. The keys listed here are also stored in
+// their own columns. The `media_server` keys are atolla's, the rest are ListenBrainz's.
 //
-// Examples: {"submission_client":"atolla"}
-type AdditionalInfo map[string]any
+// Examples: {"duration_ms":215000,"media_server":"jellyfin","media_server_id":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","media_server_item_id":"8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a","submission_client":"atolla"}
+type AdditionalInfo struct {
+	// ArtistMbids The MusicBrainz artist ids. Empty strings are ignored.
+	//
+	// Examples: ["4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a"]
+	ArtistMbids *[]string `json:"artist_mbids,omitempty"`
+
+	// Duration The track's length in seconds. Not allowed with `duration_ms`.
+	//
+	// Examples: 215
+	Duration *int64 `json:"duration,omitempty"`
+
+	// DurationMs The track's length in milliseconds. Not allowed with `duration`.
+	//
+	// Examples: 215000
+	DurationMs *int64 `json:"duration_ms,omitempty"`
+
+	// DurationPlayed How long the track was played, in seconds. Not allowed with `duration_played_ms`.
+	//
+	// Examples: 200
+	DurationPlayed *int64 `json:"duration_played,omitempty"`
+
+	// DurationPlayedMs How long the track was played, in milliseconds. Not allowed with `duration_played`.
+	//
+	// Examples: 200000
+	DurationPlayedMs *int64 `json:"duration_played_ms,omitempty"`
+
+	// MediaServer The kind of media server the track was played from.
+	//
+	// Examples: jellyfin
+	MediaServer *AdditionalInfoMediaServer `json:"media_server,omitempty"`
+
+	// MediaServerAlbumArtistIds The album artists' ids on the media server.
+	//
+	// Examples: ["2c6d0e5f7a9b8c1d3e4f5a6b7c8d9e0f"]
+	MediaServerAlbumArtistIds *[]string `json:"media_server_album_artist_ids,omitempty"`
+
+	// MediaServerAlbumId The album's id on the media server.
+	//
+	// Examples: 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+	MediaServerAlbumId *string `json:"media_server_album_id,omitempty"`
+
+	// MediaServerArtistIds The track artists' ids on the media server.
+	//
+	// Examples: ["1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e"]
+	MediaServerArtistIds *[]string `json:"media_server_artist_ids,omitempty"`
+
+	// MediaServerId Which media server the track was played from, as atolla identifies it.
+	//
+	// Examples: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+	MediaServerId *string `json:"media_server_id,omitempty"`
+
+	// MediaServerItemId The track's id on the media server.
+	//
+	// Examples: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+	MediaServerItemId *string `json:"media_server_item_id,omitempty"`
+
+	// MediaServerPlaylistId The id of the playlist the track was played from, if any.
+	//
+	// Examples: 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
+	MediaServerPlaylistId *string `json:"media_server_playlist_id,omitempty"`
+
+	// RecordingMbid The MusicBrainz recording id. An empty string is ignored.
+	//
+	// Examples: 0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b
+	RecordingMbid *string `json:"recording_mbid,omitempty"`
+
+	// ReleaseGroupMbid The MusicBrainz release group id. An empty string is ignored.
+	//
+	// Examples: 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+	ReleaseGroupMbid *string `json:"release_group_mbid,omitempty"`
+
+	// ReleaseMbid The MusicBrainz release id. An empty string is ignored.
+	//
+	// Examples: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+	ReleaseMbid *string `json:"release_mbid,omitempty"`
+
+	// SubmissionClient The app that sent the listen.
+	//
+	// Examples: atolla
+	SubmissionClient *string `json:"submission_client,omitempty"`
+
+	// SubmissionClientVersion The version of the app that sent the listen.
+	//
+	// Examples: 1.0.0
+	SubmissionClientVersion *string `json:"submission_client_version,omitempty"`
+
+	// Tags At most 50 tags, each at most 64 characters.
+	//
+	// Examples: ["rock"]
+	Tags *[]string `json:"tags,omitempty"`
+
+	// TrackMbid The MusicBrainz track id. An empty string is ignored.
+	//
+	// Examples: 3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f
+	TrackMbid *string `json:"track_mbid,omitempty"`
+
+	// WorkMbids The MusicBrainz work ids. Empty strings are ignored.
+	//
+	// Examples: ["5e6f7a8b-9c0d-4e1f-2a3b-4c5d6e7f8a9b"]
+	WorkMbids            *[]string      `json:"work_mbids,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// AdditionalInfoMediaServer The kind of media server the track was played from.
+//
+// Examples: jellyfin
+type AdditionalInfoMediaServer string
 
 // Health The server's status.
 //
@@ -278,9 +403,11 @@ type TokenResponse struct {
 //
 // Examples: {"artist_name":"Test Artist","release_name":"Test Release","track_name":"Test Track"}
 type TrackMetadata struct {
-	// AdditionalInfo Anything else about the listen. Stored as JSON.
+	// AdditionalInfo Anything else about the listen, stored as JSON. The keys listed here are also stored in
+	// their own columns. The `media_server` keys are atolla's, the rest are ListenBrainz's.
 	//
-	// Examples: {"submission_client":"atolla"}
+	//
+	// Examples: {"duration_ms":215000,"media_server":"jellyfin","media_server_id":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","media_server_item_id":"8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a","submission_client":"atolla"}
 	AdditionalInfo *AdditionalInfo `json:"additional_info,omitempty"`
 
 	// ArtistName The artist. Must not be empty once surrounding whitespace is trimmed.
@@ -340,6 +467,359 @@ type PostSubmitListensJSONRequestBody = SubmitListensRequest
 
 // PostTokensJSONRequestBody defines body for PostTokens for application/json ContentType.
 type PostTokensJSONRequestBody = TokenRequest
+
+// Getter for additional properties for AdditionalInfo. Returns the specified
+// element and whether it was found
+func (a AdditionalInfo) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for AdditionalInfo
+func (a *AdditionalInfo) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for AdditionalInfo to handle AdditionalProperties
+func (a *AdditionalInfo) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["artist_mbids"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ArtistMbids)
+		if err != nil {
+			return fmt.Errorf("error reading 'artist_mbids': %w", err)
+		}
+		delete(object, "artist_mbids")
+	}
+
+	if raw, found := object["duration"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Duration)
+		if err != nil {
+			return fmt.Errorf("error reading 'duration': %w", err)
+		}
+		delete(object, "duration")
+	}
+
+	if raw, found := object["duration_ms"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.DurationMs)
+		if err != nil {
+			return fmt.Errorf("error reading 'duration_ms': %w", err)
+		}
+		delete(object, "duration_ms")
+	}
+
+	if raw, found := object["duration_played"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.DurationPlayed)
+		if err != nil {
+			return fmt.Errorf("error reading 'duration_played': %w", err)
+		}
+		delete(object, "duration_played")
+	}
+
+	if raw, found := object["duration_played_ms"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.DurationPlayedMs)
+		if err != nil {
+			return fmt.Errorf("error reading 'duration_played_ms': %w", err)
+		}
+		delete(object, "duration_played_ms")
+	}
+
+	if raw, found := object["media_server"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServer)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server': %w", err)
+		}
+		delete(object, "media_server")
+	}
+
+	if raw, found := object["media_server_album_artist_ids"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServerAlbumArtistIds)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server_album_artist_ids': %w", err)
+		}
+		delete(object, "media_server_album_artist_ids")
+	}
+
+	if raw, found := object["media_server_album_id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServerAlbumId)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server_album_id': %w", err)
+		}
+		delete(object, "media_server_album_id")
+	}
+
+	if raw, found := object["media_server_artist_ids"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServerArtistIds)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server_artist_ids': %w", err)
+		}
+		delete(object, "media_server_artist_ids")
+	}
+
+	if raw, found := object["media_server_id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServerId)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server_id': %w", err)
+		}
+		delete(object, "media_server_id")
+	}
+
+	if raw, found := object["media_server_item_id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServerItemId)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server_item_id': %w", err)
+		}
+		delete(object, "media_server_item_id")
+	}
+
+	if raw, found := object["media_server_playlist_id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaServerPlaylistId)
+		if err != nil {
+			return fmt.Errorf("error reading 'media_server_playlist_id': %w", err)
+		}
+		delete(object, "media_server_playlist_id")
+	}
+
+	if raw, found := object["recording_mbid"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.RecordingMbid)
+		if err != nil {
+			return fmt.Errorf("error reading 'recording_mbid': %w", err)
+		}
+		delete(object, "recording_mbid")
+	}
+
+	if raw, found := object["release_group_mbid"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ReleaseGroupMbid)
+		if err != nil {
+			return fmt.Errorf("error reading 'release_group_mbid': %w", err)
+		}
+		delete(object, "release_group_mbid")
+	}
+
+	if raw, found := object["release_mbid"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ReleaseMbid)
+		if err != nil {
+			return fmt.Errorf("error reading 'release_mbid': %w", err)
+		}
+		delete(object, "release_mbid")
+	}
+
+	if raw, found := object["submission_client"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.SubmissionClient)
+		if err != nil {
+			return fmt.Errorf("error reading 'submission_client': %w", err)
+		}
+		delete(object, "submission_client")
+	}
+
+	if raw, found := object["submission_client_version"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.SubmissionClientVersion)
+		if err != nil {
+			return fmt.Errorf("error reading 'submission_client_version': %w", err)
+		}
+		delete(object, "submission_client_version")
+	}
+
+	if raw, found := object["tags"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Tags)
+		if err != nil {
+			return fmt.Errorf("error reading 'tags': %w", err)
+		}
+		delete(object, "tags")
+	}
+
+	if raw, found := object["track_mbid"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.TrackMbid)
+		if err != nil {
+			return fmt.Errorf("error reading 'track_mbid': %w", err)
+		}
+		delete(object, "track_mbid")
+	}
+
+	if raw, found := object["work_mbids"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.WorkMbids)
+		if err != nil {
+			return fmt.Errorf("error reading 'work_mbids': %w", err)
+		}
+		delete(object, "work_mbids")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for AdditionalInfo to handle AdditionalProperties
+func (a AdditionalInfo) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.ArtistMbids != nil {
+		object["artist_mbids"], err = runtime.JSONMarshal(a.ArtistMbids)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'artist_mbids': %w", err)
+		}
+	}
+
+	if a.Duration != nil {
+		object["duration"], err = runtime.JSONMarshal(a.Duration)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'duration': %w", err)
+		}
+	}
+
+	if a.DurationMs != nil {
+		object["duration_ms"], err = runtime.JSONMarshal(a.DurationMs)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'duration_ms': %w", err)
+		}
+	}
+
+	if a.DurationPlayed != nil {
+		object["duration_played"], err = runtime.JSONMarshal(a.DurationPlayed)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'duration_played': %w", err)
+		}
+	}
+
+	if a.DurationPlayedMs != nil {
+		object["duration_played_ms"], err = runtime.JSONMarshal(a.DurationPlayedMs)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'duration_played_ms': %w", err)
+		}
+	}
+
+	if a.MediaServer != nil {
+		object["media_server"], err = runtime.JSONMarshal(a.MediaServer)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server': %w", err)
+		}
+	}
+
+	if a.MediaServerAlbumArtistIds != nil {
+		object["media_server_album_artist_ids"], err = runtime.JSONMarshal(a.MediaServerAlbumArtistIds)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server_album_artist_ids': %w", err)
+		}
+	}
+
+	if a.MediaServerAlbumId != nil {
+		object["media_server_album_id"], err = runtime.JSONMarshal(a.MediaServerAlbumId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server_album_id': %w", err)
+		}
+	}
+
+	if a.MediaServerArtistIds != nil {
+		object["media_server_artist_ids"], err = runtime.JSONMarshal(a.MediaServerArtistIds)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server_artist_ids': %w", err)
+		}
+	}
+
+	if a.MediaServerId != nil {
+		object["media_server_id"], err = runtime.JSONMarshal(a.MediaServerId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server_id': %w", err)
+		}
+	}
+
+	if a.MediaServerItemId != nil {
+		object["media_server_item_id"], err = runtime.JSONMarshal(a.MediaServerItemId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server_item_id': %w", err)
+		}
+	}
+
+	if a.MediaServerPlaylistId != nil {
+		object["media_server_playlist_id"], err = runtime.JSONMarshal(a.MediaServerPlaylistId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'media_server_playlist_id': %w", err)
+		}
+	}
+
+	if a.RecordingMbid != nil {
+		object["recording_mbid"], err = runtime.JSONMarshal(a.RecordingMbid)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'recording_mbid': %w", err)
+		}
+	}
+
+	if a.ReleaseGroupMbid != nil {
+		object["release_group_mbid"], err = runtime.JSONMarshal(a.ReleaseGroupMbid)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'release_group_mbid': %w", err)
+		}
+	}
+
+	if a.ReleaseMbid != nil {
+		object["release_mbid"], err = runtime.JSONMarshal(a.ReleaseMbid)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'release_mbid': %w", err)
+		}
+	}
+
+	if a.SubmissionClient != nil {
+		object["submission_client"], err = runtime.JSONMarshal(a.SubmissionClient)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'submission_client': %w", err)
+		}
+	}
+
+	if a.SubmissionClientVersion != nil {
+		object["submission_client_version"], err = runtime.JSONMarshal(a.SubmissionClientVersion)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'submission_client_version': %w", err)
+		}
+	}
+
+	if a.Tags != nil {
+		object["tags"], err = runtime.JSONMarshal(a.Tags)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'tags': %w", err)
+		}
+	}
+
+	if a.TrackMbid != nil {
+		object["track_mbid"], err = runtime.JSONMarshal(a.TrackMbid)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'track_mbid': %w", err)
+		}
+	}
+
+	if a.WorkMbids != nil {
+		object["work_mbids"], err = runtime.JSONMarshal(a.WorkMbids)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'work_mbids': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // Getter for additional properties for SubmitListensRequest. Returns the specified
 // element and whether it was found

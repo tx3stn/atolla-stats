@@ -249,6 +249,115 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusOK,
 			expectedContentType: "application/json",
 		},
+		"ListenbrainzSubmitListensReturnsOKWhenSingleHasEveryKey": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765196000,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track",
+							"release_name": "Test Release",
+							"additional_info": {
+								"duration_ms": 215000,
+								"duration_played": 200,
+								"recording_mbid": "0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b",
+								"release_mbid": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+								"release_group_mbid": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+								"track_mbid": "3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f",
+								"artist_mbids": ["4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a", ""],
+								"work_mbids": ["5e6f7a8b-9c0d-4e1f-2a3b-4c5d6e7f8a9b"],
+								"tags": ["rock", "indie"],
+								"submission_client": "atolla",
+								"submission_client_version": "1.0.0",
+								"media_server": "jellyfin",
+								"media_server_id": "test-server",
+								"media_server_item_id": "test-item",
+								"media_server_album_id": "test-album",
+								"media_server_playlist_id": "test-playlist",
+								"media_server_artist_ids": ["test-artist"],
+								"media_server_album_artist_ids": ["test-album-artist"]
+							}
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsOKWhenImportHasEveryKey": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "import",
+				"payload": [
+					{
+						"listened_at": 1765197000,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "First Track",
+							"additional_info": {
+								"duration": 215,
+								"duration_played_ms": 200000,
+								"recording_mbid": "6f7a8b9c-0d1e-4f2a-3b4c-5d6e7f8a9b0c",
+								"tags": ["rock"],
+								"submission_client": "atolla",
+								"submission_client_version": "1.0.0",
+								"media_server": "opensubsonic",
+								"media_server_id": "test-server",
+								"media_server_item_id": "test-item-1",
+								"media_server_album_id": "test-album",
+								"media_server_artist_ids": ["test-artist"],
+								"media_server_album_artist_ids": ["test-album-artist"]
+							}
+						}
+					},
+					{
+						"listened_at": 1765197300,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Second Track",
+							"additional_info": {
+								"duration_ms": 180000,
+								"media_server": "opensubsonic",
+								"media_server_id": "test-server",
+								"media_server_item_id": "test-item-2",
+								"media_server_playlist_id": "test-playlist"
+							}
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsBadRequestWhenMediaServerUnknown": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765198000,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track",
+							"additional_info": {
+								"media_server": "plex"
+							}
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/json",
+		},
 		"ListenbrainzSubmitListensReturnsBadRequestWhenListenedAtTooHigh": {
 			method: http.MethodPost,
 			path:   paths.listenbrainzSubmitListens,

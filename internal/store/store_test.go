@@ -99,26 +99,69 @@ func TestTokenForHash(t *testing.T) {
 }
 
 type storedListen struct {
-	userID         int64
-	tokenID        sql.NullInt64
-	listenedAt     int64
-	artistName     string
-	trackName      string
-	releaseName    sql.NullString
-	additionalInfo sql.NullString
-	dedupeKey      string
+	userID                  int64
+	tokenID                 sql.NullInt64
+	listenedAt              int64
+	artistName              string
+	trackName               string
+	releaseName             sql.NullString
+	durationMs              sql.NullInt64
+	durationPlayedMs        sql.NullInt64
+	recordingMBID           sql.NullString
+	releaseMBID             sql.NullString
+	releaseGroupMBID        sql.NullString
+	mediaServer             sql.NullString
+	mediaServerID           sql.NullString
+	mediaServerItemID       sql.NullString
+	mediaServerAlbumID      sql.NullString
+	mediaServerPlaylistID   sql.NullString
+	submissionClient        sql.NullString
+	submissionClientVersion sql.NullString
+	additionalInfo          sql.NullString
+	dedupeKey               string
+}
+
+type storedArtist struct {
+	listenID int64
+	kind     string
+	artistID string
+}
+
+type storedTag struct {
+	listenID int64
+	tag      string
 }
 
 func TestStoreListens(t *testing.T) {
 	t.Parallel()
 
+	const mbid = "0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b"
+
 	full := listens.Record{
-		ListenedAt:     1765195200,
-		ArtistName:     "Test Artist",
-		TrackName:      "Test Track",
-		ReleaseName:    "Test Release",
-		AdditionalInfo: map[string]any{"submission_client": "test-client", "tracknumber": 3.0},
-		DedupeKey:      "name:test artist␟test track",
+		ListenedAt:              1765195200,
+		ArtistName:              "Test Artist",
+		TrackName:               "Test Track",
+		ReleaseName:             "Test Release",
+		DurationMs:              215000,
+		DurationPlayedMs:        200000,
+		RecordingMBID:           mbid,
+		ReleaseMBID:             mbid,
+		ReleaseGroupMBID:        mbid,
+		SubmissionClient:        "atolla",
+		SubmissionClientVersion: "1.0.0",
+		MediaServer:             "jellyfin",
+		MediaServerID:           "test-server",
+		MediaServerItemID:       "test-item",
+		MediaServerAlbumID:      "test-album",
+		MediaServerPlaylistID:   "test-playlist",
+		Artists: []listens.Artist{
+			{Kind: listens.ArtistKindMediaServer, ID: "test-artist"},
+			{Kind: listens.ArtistKindMediaServer, ID: "test-artist"},
+			{Kind: listens.ArtistKindMusicBrainz, ID: mbid},
+		},
+		Tags:           []string{"rock", "rock", "indie"},
+		AdditionalInfo: []byte(`{"media_server":"jellyfin","tracknumber":3}`),
+		DedupeKey:      "ms:test-server:test-item",
 	}
 	minimal := listens.Record{
 		ListenedAt: 1765195201,
@@ -127,17 +170,29 @@ func TestStoreListens(t *testing.T) {
 		DedupeKey:  "name:other artist␟other track",
 	}
 	storedFull := storedListen{
-		userID:      1,
-		tokenID:     sql.NullInt64{Int64: 1, Valid: true},
-		listenedAt:  1765195200,
-		artistName:  "Test Artist",
-		trackName:   "Test Track",
-		releaseName: sql.NullString{String: "Test Release", Valid: true},
+		userID:                  1,
+		tokenID:                 sql.NullInt64{Int64: 1, Valid: true},
+		listenedAt:              1765195200,
+		artistName:              "Test Artist",
+		trackName:               "Test Track",
+		releaseName:             sql.NullString{String: "Test Release", Valid: true},
+		durationMs:              sql.NullInt64{Int64: 215000, Valid: true},
+		durationPlayedMs:        sql.NullInt64{Int64: 200000, Valid: true},
+		recordingMBID:           sql.NullString{String: mbid, Valid: true},
+		releaseMBID:             sql.NullString{String: mbid, Valid: true},
+		releaseGroupMBID:        sql.NullString{String: mbid, Valid: true},
+		mediaServer:             sql.NullString{String: "jellyfin", Valid: true},
+		mediaServerID:           sql.NullString{String: "test-server", Valid: true},
+		mediaServerItemID:       sql.NullString{String: "test-item", Valid: true},
+		mediaServerAlbumID:      sql.NullString{String: "test-album", Valid: true},
+		mediaServerPlaylistID:   sql.NullString{String: "test-playlist", Valid: true},
+		submissionClient:        sql.NullString{String: "atolla", Valid: true},
+		submissionClientVersion: sql.NullString{String: "1.0.0", Valid: true},
 		additionalInfo: sql.NullString{
-			String: `{"submission_client":"test-client","tracknumber":3}`,
+			String: `{"media_server":"jellyfin","tracknumber":3}`,
 			Valid:  true,
 		},
-		dedupeKey: "name:test artist␟test track",
+		dedupeKey: "ms:test-server:test-item",
 	}
 	storedMinimal := storedListen{
 		userID:     1,
@@ -147,22 +202,38 @@ func TestStoreListens(t *testing.T) {
 		trackName:  "Other Track",
 		dedupeKey:  "name:other artist␟other track",
 	}
+	fullArtists := []storedArtist{
+		{listenID: 1, kind: "media_server", artistID: "test-artist"},
+		{listenID: 1, kind: "musicbrainz", artistID: mbid},
+	}
+	fullTags := []storedTag{
+		{listenID: 1, tag: "indie"},
+		{listenID: 1, tag: "rock"},
+	}
 
 	testCases := map[string]struct {
-		batches  [][]listens.Record
-		expected []storedListen
+		batches         [][]listens.Record
+		expectedListens []storedListen
+		expectedArtists []storedArtist
+		expectedTags    []storedTag
 	}{
 		"StoresEveryRecordInBatch": {
-			batches:  [][]listens.Record{{full, minimal}},
-			expected: []storedListen{storedFull, storedMinimal},
+			batches:         [][]listens.Record{{full, minimal}},
+			expectedListens: []storedListen{storedFull, storedMinimal},
+			expectedArtists: fullArtists,
+			expectedTags:    fullTags,
 		},
-		"SkipsRecordWhenDuplicatedInBatch": {
-			batches:  [][]listens.Record{{full, full}},
-			expected: []storedListen{storedFull},
+		"SkipsRecordAndChildRowsWhenDuplicatedInBatch": {
+			batches:         [][]listens.Record{{full, full}},
+			expectedListens: []storedListen{storedFull},
+			expectedArtists: fullArtists,
+			expectedTags:    fullTags,
 		},
-		"SkipsRecordWhenAlreadyStored": {
-			batches:  [][]listens.Record{{full}, {full, minimal}},
-			expected: []storedListen{storedFull, storedMinimal},
+		"SkipsRecordAndChildRowsWhenAlreadyStored": {
+			batches:         [][]listens.Record{{full}, {full, minimal}},
+			expectedListens: []storedListen{storedFull, storedMinimal},
+			expectedArtists: fullArtists,
+			expectedTags:    fullTags,
 		},
 	}
 
@@ -191,7 +262,9 @@ func TestStoreListens(t *testing.T) {
 				)
 			}
 
-			assert.Equal(t, tc.expected, readListens(t, path))
+			assert.Equal(t, tc.expectedListens, readListens(t, path))
+			assert.Equal(t, tc.expectedArtists, readListenArtists(t, path))
+			assert.Equal(t, tc.expectedTags, readListenTags(t, path))
 		})
 	}
 }
@@ -205,6 +278,9 @@ func readListens(t *testing.T, path string) []storedListen {
 
 	rows, err := db.QueryContext(t.Context(), `
 		SELECT user_id, token_id, listened_at, artist_name, track_name, release_name,
+			duration_ms, duration_played_ms, recording_mbid, release_mbid, release_group_mbid,
+			media_server, media_server_id, media_server_item_id, media_server_album_id,
+			media_server_playlist_id, submission_client, submission_client_version,
 			additional_info, dedupe_key
 		FROM listens
 		ORDER BY id`)
@@ -222,10 +298,76 @@ func readListens(t *testing.T, path string) []storedListen {
 			&listen.artistName,
 			&listen.trackName,
 			&listen.releaseName,
+			&listen.durationMs,
+			&listen.durationPlayedMs,
+			&listen.recordingMBID,
+			&listen.releaseMBID,
+			&listen.releaseGroupMBID,
+			&listen.mediaServer,
+			&listen.mediaServerID,
+			&listen.mediaServerItemID,
+			&listen.mediaServerAlbumID,
+			&listen.mediaServerPlaylistID,
+			&listen.submissionClient,
+			&listen.submissionClientVersion,
 			&listen.additionalInfo,
 			&listen.dedupeKey,
 		))
 		stored = append(stored, listen)
+	}
+
+	require.NoError(t, rows.Err())
+
+	return stored
+}
+
+func readListenArtists(t *testing.T, path string) []storedArtist {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	rows, err := db.QueryContext(t.Context(), `
+		SELECT listen_id, kind, artist_id
+		FROM listen_artists
+		ORDER BY listen_id, kind, artist_id`)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = rows.Close() })
+
+	var stored []storedArtist
+
+	for rows.Next() {
+		var artist storedArtist
+		require.NoError(t, rows.Scan(&artist.listenID, &artist.kind, &artist.artistID))
+		stored = append(stored, artist)
+	}
+
+	require.NoError(t, rows.Err())
+
+	return stored
+}
+
+func readListenTags(t *testing.T, path string) []storedTag {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	rows, err := db.QueryContext(t.Context(), `
+		SELECT listen_id, tag
+		FROM listen_tags
+		ORDER BY listen_id, tag`)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = rows.Close() })
+
+	var stored []storedTag
+
+	for rows.Next() {
+		var tag storedTag
+		require.NoError(t, rows.Scan(&tag.listenID, &tag.tag))
+		stored = append(stored, tag)
 	}
 
 	require.NoError(t, rows.Err())

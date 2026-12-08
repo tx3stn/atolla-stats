@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/tx3stn/atolla-stats/internal/api"
 	"github.com/tx3stn/atolla-stats/internal/api/apitest"
@@ -165,6 +168,7 @@ func TestGetValidateToken(t *testing.T) {
 	}
 }
 
+//nolint:maintidx
 func TestPostSubmitListens(t *testing.T) {
 	t.Parallel()
 
@@ -186,11 +190,12 @@ func TestPostSubmitListens(t *testing.T) {
 		]
 	}`
 	validBatch := []listens.Listen{{
-		ListenedAt:     new(int64(1765195200)),
-		ArtistName:     "Test Artist",
-		TrackName:      "Test Track",
-		ReleaseName:    "Test Release",
-		AdditionalInfo: map[string]any{"submission_client": "test-client"},
+		ListenedAt:       new(int64(1765195200)),
+		ArtistName:       "Test Artist",
+		TrackName:        "Test Track",
+		ReleaseName:      "Test Release",
+		SubmissionClient: "test-client",
+		AdditionalInfo:   []byte(`{"submission_client":"test-client"}`),
 	}}
 
 	verifying := func(
@@ -251,10 +256,10 @@ func TestPostSubmitListens(t *testing.T) {
 				ListenedAt: new(int64(1765195200)),
 				ArtistName: "Test Artist",
 				TrackName:  "Test Track",
-				AdditionalInfo: map[string]any{
-					"tracknumber":  3.0,
-					"artist_names": []any{"Test Artist", "Other Artist"},
-				},
+				AdditionalInfo: compactJSON(t, `{
+					"artist_names": ["Test Artist", "Other Artist"],
+					"tracknumber": 3
+				}`),
 			}}, nil),
 			authorization: "Token test-token",
 			body: `{
@@ -272,6 +277,87 @@ func TestPostSubmitListens(t *testing.T) {
 							"additional_info": {
 								"tracknumber": 3,
 								"artist_names": ["Test Artist", "Other Artist"]
+							}
+						}
+					}
+				]
+			}`,
+			expectedStatus: http.StatusOK,
+			expectedBody:   `{"status":"ok"}`,
+		},
+		"ReturnsOKWhenEveryTypedKeySent": {
+			verifier: verifying("test-token", verified, nil),
+			submitter: submitting([]listens.Listen{{
+				ListenedAt:                new(int64(1765195200)),
+				ArtistName:                "Test Artist",
+				TrackName:                 "Test Track",
+				Duration:                  new(int64(215)),
+				DurationPlayedMs:          new(int64(200000)),
+				RecordingMBID:             "0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b",
+				ReleaseMBID:               "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+				ReleaseGroupMBID:          "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+				TrackMBID:                 "3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f",
+				ArtistMBIDs:               []string{"4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a"},
+				WorkMBIDs:                 []string{"5e6f7a8b-9c0d-4e1f-2a3b-4c5d6e7f8a9b"},
+				Tags:                      []string{"rock"},
+				SubmissionClient:          "atolla",
+				SubmissionClientVersion:   "1.0.0",
+				MediaServer:               new("jellyfin"),
+				MediaServerID:             "test-server",
+				MediaServerItemID:         "test-item",
+				MediaServerAlbumID:        "test-album",
+				MediaServerPlaylistID:     "test-playlist",
+				MediaServerArtistIDs:      []string{"test-artist"},
+				MediaServerAlbumArtistIDs: []string{"test-album-artist"},
+				AdditionalInfo: compactJSON(t, `{
+					"artist_mbids": ["4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a"],
+					"duration": 215,
+					"duration_played_ms": 200000,
+					"media_server": "jellyfin",
+					"media_server_album_artist_ids": ["test-album-artist"],
+					"media_server_album_id": "test-album",
+					"media_server_artist_ids": ["test-artist"],
+					"media_server_id": "test-server",
+					"media_server_item_id": "test-item",
+					"media_server_playlist_id": "test-playlist",
+					"recording_mbid": "0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b",
+					"release_group_mbid": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+					"release_mbid": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+					"submission_client": "atolla",
+					"submission_client_version": "1.0.0",
+					"tags": ["rock"],
+					"track_mbid": "3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f",
+					"work_mbids": ["5e6f7a8b-9c0d-4e1f-2a3b-4c5d6e7f8a9b"]
+				}`),
+			}}, nil),
+			authorization: "Token test-token",
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765195200,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track",
+							"additional_info": {
+								"duration": 215,
+								"duration_played_ms": 200000,
+								"recording_mbid": "0f4b7c2e-1a3d-4e5f-8a9b-0c1d2e3f4a5b",
+								"release_mbid": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+								"release_group_mbid": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+								"track_mbid": "3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f",
+								"artist_mbids": ["4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a"],
+								"work_mbids": ["5e6f7a8b-9c0d-4e1f-2a3b-4c5d6e7f8a9b"],
+								"tags": ["rock"],
+								"submission_client": "atolla",
+								"submission_client_version": "1.0.0",
+								"media_server": "jellyfin",
+								"media_server_id": "test-server",
+								"media_server_item_id": "test-item",
+								"media_server_album_id": "test-album",
+								"media_server_playlist_id": "test-playlist",
+								"media_server_artist_ids": ["test-artist"],
+								"media_server_album_artist_ids": ["test-album-artist"]
 							}
 						}
 					}
@@ -417,4 +503,15 @@ func TestPostSubmitListens(t *testing.T) {
 			assert.JSONEq(t, tc.expectedBody, rec.Body.String())
 		})
 	}
+}
+
+// compactJSON strips the whitespace from readable JSON, giving the bytes the handler
+// produces for additional_info.
+func compactJSON(t *testing.T, readable string) []byte {
+	t.Helper()
+
+	var compacted bytes.Buffer
+	require.NoError(t, json.Compact(&compacted, []byte(readable)))
+
+	return compacted.Bytes()
 }

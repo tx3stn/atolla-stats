@@ -59,7 +59,12 @@ func (h handler) PostSubmitListens(
 
 	batch := make([]listens.Listen, 0, len(request.Body.Payload))
 	for _, listen := range request.Body.Payload {
-		batch = append(batch, toListen(listen))
+		converted, err := toListen(listen)
+		if err != nil {
+			return nil, err
+		}
+
+		batch = append(batch, converted)
 	}
 
 	err := h.listens.Submit(
@@ -114,22 +119,58 @@ func unauthorized(err error) (ListenBrainzError, bool) {
 	return ListenBrainzError{}, false
 }
 
-func toListen(listen Listen) listens.Listen {
+func toListen(listen Listen) (listens.Listen, error) {
 	converted := listens.Listen{
-		ListenedAt: listen.ListenedAt,
-		ArtistName: listen.TrackMetadata.ArtistName,
-		TrackName:  listen.TrackMetadata.TrackName,
+		ListenedAt:  listen.ListenedAt,
+		ArtistName:  listen.TrackMetadata.ArtistName,
+		TrackName:   listen.TrackMetadata.TrackName,
+		ReleaseName: valueOf(listen.TrackMetadata.ReleaseName),
 	}
 
-	if listen.TrackMetadata.ReleaseName != nil {
-		converted.ReleaseName = *listen.TrackMetadata.ReleaseName
+	info := listen.TrackMetadata.AdditionalInfo
+	if info == nil {
+		return converted, nil
 	}
 
-	if listen.TrackMetadata.AdditionalInfo != nil {
-		converted.AdditionalInfo = *listen.TrackMetadata.AdditionalInfo
+	raw, err := json.Marshal(info)
+	if err != nil {
+		return listens.Listen{}, fmt.Errorf("encoding additional_info: %w", err)
 	}
 
-	return converted
+	converted.AdditionalInfo = raw
+	converted.Duration = info.Duration
+	converted.DurationMs = info.DurationMs
+	converted.DurationPlayed = info.DurationPlayed
+	converted.DurationPlayedMs = info.DurationPlayedMs
+	converted.RecordingMBID = valueOf(info.RecordingMbid)
+	converted.ReleaseMBID = valueOf(info.ReleaseMbid)
+	converted.ReleaseGroupMBID = valueOf(info.ReleaseGroupMbid)
+	converted.TrackMBID = valueOf(info.TrackMbid)
+	converted.ArtistMBIDs = valueOf(info.ArtistMbids)
+	converted.WorkMBIDs = valueOf(info.WorkMbids)
+	converted.Tags = valueOf(info.Tags)
+	converted.SubmissionClient = valueOf(info.SubmissionClient)
+	converted.SubmissionClientVersion = valueOf(info.SubmissionClientVersion)
+	converted.MediaServer = (*string)(info.MediaServer)
+	converted.MediaServerID = valueOf(info.MediaServerId)
+	converted.MediaServerItemID = valueOf(info.MediaServerItemId)
+	converted.MediaServerAlbumID = valueOf(info.MediaServerAlbumId)
+	converted.MediaServerPlaylistID = valueOf(info.MediaServerPlaylistId)
+	converted.MediaServerArtistIDs = valueOf(info.MediaServerArtistIds)
+	converted.MediaServerAlbumArtistIDs = valueOf(info.MediaServerAlbumArtistIds)
+
+	return converted, nil
+}
+
+// valueOf returns what p points to, or the zero value when p is nil.
+func valueOf[T any](p *T) T {
+	if p == nil {
+		var zero T
+
+		return zero
+	}
+
+	return *p
 }
 
 func writeListenBrainzError(w http.ResponseWriter, lbErr ListenBrainzError) {

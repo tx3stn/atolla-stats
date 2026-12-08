@@ -26,9 +26,50 @@ const (
 	ErrTrackNameEmpty
 	// ErrArtistNameEmpty is returned when artist_name is empty once trimmed.
 	ErrArtistNameEmpty
+	// ErrTooManyTags is returned when tags has more than 50 items.
+	ErrTooManyTags
+	// ErrTagTooLong is returned when a tag is longer than 64 characters.
+	ErrTagTooLong
+	// ErrDurationAndDurationMs is returned when both duration and duration_ms are sent.
+	ErrDurationAndDurationMs
+	// ErrDurationInvalid is returned when duration isn't positive.
+	ErrDurationInvalid
+	// ErrDurationTooLarge is returned when duration is over 24 days.
+	ErrDurationTooLarge
+	// ErrDurationMsInvalid is returned when duration_ms isn't positive.
+	ErrDurationMsInvalid
+	// ErrDurationMsTooLarge is returned when duration_ms is over 24 days.
+	ErrDurationMsTooLarge
+	// ErrDurationPlayedAndDurationPlayedMs is returned when both duration_played and
+	// duration_played_ms are sent.
+	ErrDurationPlayedAndDurationPlayedMs
+	// ErrDurationPlayedInvalid is returned when duration_played isn't positive.
+	ErrDurationPlayedInvalid
+	// ErrDurationPlayedTooLarge is returned when duration_played is over 24 days.
+	ErrDurationPlayedTooLarge
+	// ErrDurationPlayedMsInvalid is returned when duration_played_ms isn't positive.
+	ErrDurationPlayedMsInvalid
+	// ErrDurationPlayedMsTooLarge is returned when duration_played_ms is over 24 days.
+	ErrDurationPlayedMsTooLarge
+	// ErrReleaseMBIDInvalid is returned when release_mbid isn't a UUID.
+	ErrReleaseMBIDInvalid
+	// ErrRecordingMBIDInvalid is returned when recording_mbid isn't a UUID.
+	ErrRecordingMBIDInvalid
+	// ErrReleaseGroupMBIDInvalid is returned when release_group_mbid isn't a UUID.
+	ErrReleaseGroupMBIDInvalid
+	// ErrTrackMBIDInvalid is returned when track_mbid isn't a UUID.
+	ErrTrackMBIDInvalid
+	// ErrArtistMBIDsInvalid is returned when an artist_mbids entry isn't a UUID.
+	ErrArtistMBIDsInvalid
+	// ErrWorkMBIDsInvalid is returned when a work_mbids entry isn't a UUID.
+	ErrWorkMBIDsInvalid
+	// ErrMediaServerInvalid is returned when media_server isn't jellyfin or opensubsonic.
+	ErrMediaServerInvalid
 )
 
 // Error is the error message string.
+//
+//nolint:cyclop,funlen // one case per ListenBrainz message
 func (e Error) Error() string {
 	switch e {
 	case ErrNoListens:
@@ -53,6 +94,46 @@ func (e Error) Error() string {
 		return "field track_metadata.track_name is empty."
 	case ErrArtistNameEmpty:
 		return "field track_metadata.artist_name is empty."
+	case ErrTooManyTags:
+		return "JSON document may not contain more than 50 items in " +
+			"track_metadata.additional_info.tags."
+	case ErrTagTooLong:
+		return "JSON document may not contain track_metadata.additional_info.tags " +
+			"longer than 64 characters."
+	case ErrDurationAndDurationMs:
+		return "JSON document should not contain both duration and duration_ms."
+	case ErrDurationInvalid:
+		return "Value for duration is invalid, should be a positive integer."
+	case ErrDurationTooLarge:
+		return "Value for duration is too large, max permitted value is 2073600"
+	case ErrDurationMsInvalid:
+		return "Value for duration_ms is invalid, should be a positive integer."
+	case ErrDurationMsTooLarge:
+		return "Value for duration_ms is too large, max permitted value is 2073600000"
+	case ErrDurationPlayedAndDurationPlayedMs:
+		return "JSON document should not contain both duration_played and duration_played_ms."
+	case ErrDurationPlayedInvalid:
+		return "Value for duration_played is invalid, should be a positive integer."
+	case ErrDurationPlayedTooLarge:
+		return "Value for duration_played is too large, max permitted value is 2073600"
+	case ErrDurationPlayedMsInvalid:
+		return "Value for duration_played_ms is invalid, should be a positive integer."
+	case ErrDurationPlayedMsTooLarge:
+		return "Value for duration_played_ms is too large, max permitted value is 2073600000"
+	case ErrReleaseMBIDInvalid:
+		return "release_mbid MBID format invalid."
+	case ErrRecordingMBIDInvalid:
+		return "recording_mbid MBID format invalid."
+	case ErrReleaseGroupMBIDInvalid:
+		return "release_group_mbid MBID format invalid."
+	case ErrTrackMBIDInvalid:
+		return "track_mbid MBID format invalid."
+	case ErrArtistMBIDsInvalid:
+		return "artist_mbids MBID format invalid."
+	case ErrWorkMBIDsInvalid:
+		return "work_mbids MBID format invalid."
+	case ErrMediaServerInvalid:
+		return "Value for media_server is invalid, should be jellyfin or opensubsonic."
 	default:
 		return "unknown error"
 	}
