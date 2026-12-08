@@ -21,6 +21,7 @@ func TestGetHealthz(t *testing.T) {
 		slog.New(slog.DiscardHandler),
 		adminToken,
 		apitest.NewMockTokenIssuer(t),
+		apitest.NewMockTokenVerifier(t),
 	)
 
 	handler.ServeHTTP(

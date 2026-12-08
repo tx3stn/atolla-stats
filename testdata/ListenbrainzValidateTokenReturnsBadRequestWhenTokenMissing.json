@@ -1,0 +1,4 @@
+{
+	"code": 400,
+	"error": "You need to provide an Authorization token."
+}

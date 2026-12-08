@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/tx3stn/atolla-stats/internal/store/sqlite"
+	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
 //go:embed migrations/*.sql
@@ -108,4 +110,19 @@ func (s *Store) StoreToken(ctx context.Context, username, deviceName string, has
 	}
 
 	return nil
+}
+
+// UsernameForTokenHash returns the username the token hash was issued to, or
+// tokens.ErrUnknownToken if no token has that hash.
+func (s *Store) UsernameForTokenHash(ctx context.Context, hash []byte) (string, error) {
+	username, err := s.queries.GetUsernameByTokenHash(ctx, hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", tokens.ErrUnknownToken
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("getting username: %w", err)
+	}
+
+	return username, nil
 }

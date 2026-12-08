@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tx3stn/atolla-stats/internal/store"
+	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
 type storedToken struct {
@@ -54,6 +55,44 @@ func TestStoreToken(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.tokens, readTokens(t, path))
+		})
+	}
+}
+
+func TestUsernameForTokenHash(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		hash          []byte
+		expected      string
+		expectedError error
+	}{
+		"ReturnsUsernameWhenHashStored": {
+			hash:     []byte("hash-1"),
+			expected: "test-user",
+		},
+		"ReturnsErrorWhenHashUnknown": {
+			hash:          []byte("hash-2"),
+			expectedError: tokens.ErrUnknownToken,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = s.Close() })
+
+			require.NoError(
+				t,
+				s.StoreToken(t.Context(), "test-user", "test-device", []byte("hash-1")),
+			)
+
+			actual, err := s.UsernameForTokenHash(t.Context(), tc.hash)
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Equal(t, tc.expected, actual)
 		})
 	}
 }

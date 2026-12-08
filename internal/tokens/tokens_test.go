@@ -176,3 +176,81 @@ func TestServiceIssueStoresTokenHash(t *testing.T) {
 	expected := sha256.Sum256([]byte(issued.Token))
 	assert.Equal(t, expected[:], stored)
 }
+
+func TestServiceVerify(t *testing.T) {
+	t.Parallel()
+
+	hash := sha256.Sum256([]byte("test-token"))
+
+	testCases := map[string]struct {
+		token         string
+		repo          func(t *testing.T) *tokenstest.MockRepository
+		expected      string
+		expectedError error
+	}{
+		"ReturnsUsernameWhenTokenKnown": {
+			token: "test-token",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				m := tokenstest.NewMockRepository(t)
+				m.EXPECT().
+					UsernameForTokenHash(mock.Anything, hash[:]).
+					Return("test-user", nil).
+					Once()
+
+				return m
+			},
+			expected: "test-user",
+		},
+		"ReturnsErrorWhenTokenEmpty": {
+			token: "",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrMissingToken,
+		},
+		"ReturnsErrorWhenTokenUnknown": {
+			token: "test-token",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				m := tokenstest.NewMockRepository(t)
+				m.EXPECT().
+					UsernameForTokenHash(mock.Anything, hash[:]).
+					Return("", tokens.ErrUnknownToken).
+					Once()
+
+				return m
+			},
+			expectedError: tokens.ErrUnknownToken,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			token: "test-token",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				m := tokenstest.NewMockRepository(t)
+				m.EXPECT().
+					UsernameForTokenHash(mock.Anything, hash[:]).
+					Return("", errStore).
+					Once()
+
+				return m
+			},
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			actual, err := tokens.NewService(tc.repo(t)).Verify(t.Context(), tc.token)
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}

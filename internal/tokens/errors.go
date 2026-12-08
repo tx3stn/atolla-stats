@@ -9,6 +9,10 @@ const (
 	// ErrInvalidDeviceName is returned when the device name doesn't match
 	// ^[A-Za-z0-9._' -]{1,64}$.
 	ErrInvalidDeviceName
+	// ErrMissingToken is returned when no token was sent.
+	ErrMissingToken
+	// ErrUnknownToken is returned when no stored token has the token's hash.
+	ErrUnknownToken
 )
 
 // Error is the error message string.
@@ -18,6 +22,10 @@ func (e Error) Error() string {
 		return "invalid username"
 	case ErrInvalidDeviceName:
 		return "invalid device name"
+	case ErrMissingToken:
+		return "missing token"
+	case ErrUnknownToken:
+		return "unknown token"
 	default:
 		return "unknown error"
 	}

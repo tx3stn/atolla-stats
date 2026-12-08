@@ -66,7 +66,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		}
 	}()
 
-	handler := api.NewHandler(logger, cfg.AdminToken, tokens.NewService(db))
+	tokenService := tokens.NewService(db)
+	handler := api.NewHandler(logger, cfg.AdminToken, tokenService, tokenService)
 
 	srv := server.New(":"+cfg.Port, handler, logger)
 	if err := srv.Run(ctx); err != nil {

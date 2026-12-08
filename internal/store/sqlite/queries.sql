@@ -10,3 +10,8 @@ WHERE username = ?;
 -- name: CreateToken :exec
 INSERT INTO tokens (user_id, device_name, hash, created_at)
 VALUES (?, ?, ?, ?);
+
+-- name: GetUsernameByTokenHash :one
+SELECT users.username FROM tokens
+INNER JOIN users ON tokens.user_id = users.id
+WHERE tokens.hash = ?;

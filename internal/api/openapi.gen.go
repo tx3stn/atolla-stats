@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	AdminTokenScopes adminTokenContextKey = "adminToken.Scopes"
+	AdminTokenScopes  adminTokenContextKey  = "adminToken.Scopes"
+	DeviceTokenScopes deviceTokenContextKey = "deviceToken.Scopes"
 )
 
 // Defines values for HealthStatus.
@@ -63,6 +64,39 @@ func (e ProblemCode) Valid() bool {
 	}
 }
 
+// Defines values for ValidateTokenResponseCode.
+const (
+	ValidateTokenResponseCodeN200 ValidateTokenResponseCode = 200
+)
+
+// Valid indicates whether the value is a known member of the ValidateTokenResponseCode enum.
+func (e ValidateTokenResponseCode) Valid() bool {
+	switch e {
+	case ValidateTokenResponseCodeN200:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidateTokenResponseMessage.
+const (
+	ValidateTokenResponseMessageTokenInvalid ValidateTokenResponseMessage = "Token invalid."
+	ValidateTokenResponseMessageTokenValid   ValidateTokenResponseMessage = "Token valid."
+)
+
+// Valid indicates whether the value is a known member of the ValidateTokenResponseMessage enum.
+func (e ValidateTokenResponseMessage) Valid() bool {
+	switch e {
+	case ValidateTokenResponseMessageTokenInvalid:
+		return true
+	case ValidateTokenResponseMessageTokenValid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Health The server's status.
 //
 // Examples: {"status":"ok"}
@@ -73,6 +107,21 @@ type Health struct {
 
 // HealthStatus Examples: ok
 type HealthStatus string
+
+// ListenBrainzError ListenBrainz's error shape, used on every `/listenbrainz` route.
+//
+// Examples: {"code":400,"error":"You need to provide an Authorization token."}
+type ListenBrainzError struct {
+	// Code The HTTP status, repeated in the body.
+	//
+	// Examples: 400
+	Code int32 `json:"code"`
+
+	// Error What went wrong.
+	//
+	// Examples: You need to provide an Authorization token.
+	Error string `json:"error"`
+}
 
 // Problem RFC 9457 problem details, served as `application/problem+json`.
 //
@@ -130,8 +179,40 @@ type TokenResponse struct {
 	Username string `json:"username"`
 }
 
+// ValidateTokenResponse Whether a device token is valid, in ListenBrainz's shape.
+//
+// Examples: {"code":200,"message":"Token valid.","user_name":"test-user","valid":true}
+type ValidateTokenResponse struct {
+	// Code Always 200, as ListenBrainz sends it.
+	//
+	// Examples: 200
+	Code ValidateTokenResponseCode `json:"code"`
+
+	// Message Examples: Token valid.
+	Message ValidateTokenResponseMessage `json:"message"`
+
+	// UserName The user the token was issued to. Only sent when the token is valid.
+	//
+	// Examples: test-user
+	UserName *string `json:"user_name,omitempty"`
+
+	// Valid Examples: true
+	Valid bool `json:"valid"`
+}
+
+// ValidateTokenResponseCode Always 200, as ListenBrainz sends it.
+//
+// Examples: 200
+type ValidateTokenResponseCode int32
+
+// ValidateTokenResponseMessage Examples: Token valid.
+type ValidateTokenResponseMessage string
+
 // adminTokenContextKey is the context key for adminToken security scheme
 type adminTokenContextKey string
+
+// deviceTokenContextKey is the context key for deviceToken security scheme
+type deviceTokenContextKey string
 
 // PostTokensJSONRequestBody defines body for PostTokens for application/json ContentType.
 type PostTokensJSONRequestBody = TokenRequest
@@ -141,6 +222,9 @@ type ServerInterface interface {
 	// GetHealthz Check the server is running
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
+	// GetValidateToken Check a device token
+	// (GET /listenbrainz/1/validate-token)
+	GetValidateToken(w http.ResponseWriter, r *http.Request)
 	// PostTokens Issue a device token
 	// (POST /tokens)
 	PostTokens(w http.ResponseWriter, r *http.Request)
@@ -160,6 +244,26 @@ func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealthz(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetValidateToken operation middleware
+func (siw *ServerInterfaceWrapper) GetValidateToken(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetValidateToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -311,6 +415,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tokens", wrapper.PostTokens)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/listenbrainz/1/validate-token", wrapper.GetValidateToken)
 
 	return m
 }
@@ -332,6 +437,55 @@ func (response GetHealthz200JSONResponse) VisitGetHealthzResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetValidateTokenRequestObject struct {
+}
+
+type GetValidateTokenResponseObject interface {
+	VisitGetValidateTokenResponse(w http.ResponseWriter) error
+}
+
+type GetValidateToken200JSONResponse ValidateTokenResponse
+
+func (response GetValidateToken200JSONResponse) VisitGetValidateTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetValidateToken400JSONResponse ListenBrainzError
+
+func (response GetValidateToken400JSONResponse) VisitGetValidateTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetValidateToken500JSONResponse ListenBrainzError
+
+func (response GetValidateToken500JSONResponse) VisitGetValidateTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -405,6 +559,9 @@ type StrictServerInterface interface {
 	// GetHealthz Check the server is running
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
+	// GetValidateToken Check a device token
+	// (GET /listenbrainz/1/validate-token)
+	GetValidateToken(ctx context.Context, request GetValidateTokenRequestObject) (GetValidateTokenResponseObject, error)
 	// PostTokens Issue a device token
 	// (POST /tokens)
 	PostTokens(ctx context.Context, request PostTokensRequestObject) (PostTokensResponseObject, error)
@@ -469,6 +626,30 @@ func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthzResponseObject); ok {
 		if err := validResponse.VisitGetHealthzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetValidateToken operation middleware
+func (sh *strictHandler) GetValidateToken(w http.ResponseWriter, r *http.Request) {
+	var request GetValidateTokenRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetValidateToken(ctx, request.(GetValidateTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetValidateToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetValidateTokenResponseObject); ok {
+		if err := validResponse.VisitGetValidateTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

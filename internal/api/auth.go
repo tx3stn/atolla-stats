@@ -1,10 +1,30 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strings"
 )
+
+type deviceAuthKey struct{}
+
+// deviceAuth is the result of verifying a request's device token.
+type deviceAuth struct {
+	username string
+	err      error
+}
+
+// headerToken returns the token from a `Token <token>` Authorization header, or "" when
+// the header is missing or uses another scheme.
+func headerToken(r *http.Request) string {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Token") {
+		return ""
+	}
+
+	return token
+}
 
 func requireAdminToken(adminToken string) MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
@@ -15,9 +35,8 @@ func requireAdminToken(adminToken string) MiddlewareFunc {
 				return
 			}
 
-			scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-			if token == "" || !strings.EqualFold(scheme, "Token") ||
-				subtle.ConstantTimeCompare([]byte(token), []byte(adminToken)) != 1 {
+			token := headerToken(r)
+			if token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(adminToken)) != 1 {
 				writeProblem(w, Problem{
 					Code:   ProblemCodeInvalidToken,
 					Status: http.StatusUnauthorized,
@@ -28,6 +47,29 @@ func requireAdminToken(adminToken string) MiddlewareFunc {
 			}
 
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// deviceToken verifies the device token and stores the result for the handler. It never
+// writes a response: validate-token answers an unknown token with a 200.
+func deviceToken(verifier TokenVerifier) MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Context().Value(DeviceTokenScopes) == nil {
+				next.ServeHTTP(w, r)
+
+				return
+			}
+
+			username, err := verifier.Verify(r.Context(), headerToken(r))
+			ctx := context.WithValue(
+				r.Context(),
+				deviceAuthKey{},
+				deviceAuth{username: username, err: err},
+			)
+
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

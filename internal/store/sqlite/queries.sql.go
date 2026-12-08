@@ -58,3 +58,16 @@ func (q *Queries) GetUserID(ctx context.Context, username string) (int64, error)
 	err := row.Scan(&id)
 	return id, err
 }
+
+const getUsernameByTokenHash = `-- name: GetUsernameByTokenHash :one
+SELECT users.username FROM tokens
+INNER JOIN users ON tokens.user_id = users.id
+WHERE tokens.hash = ?
+`
+
+func (q *Queries) GetUsernameByTokenHash(ctx context.Context, hash []byte) (string, error) {
+	row := q.db.QueryRowContext(ctx, getUsernameByTokenHash, hash)
+	var username string
+	err := row.Scan(&username)
+	return username, err
+}

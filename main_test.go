@@ -7,9 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,20 +19,16 @@ import (
 
 const (
 	adminToken = "0123456789abcdef0123456789abcdef"
-	// firstPort sits below the range the OS picks ports from for :0 listeners and outgoing
-	// connections, so nothing else on the machine is given a test's port while it's in use.
-	firstPort = 29100
 )
-
-// nextPort gives each test its own port.
-var nextPort atomic.Int32
-
-// client doesn't keep connections alive. A pooled client can leave a connection open that
-// never sends a request, and Shutdown waits up to 5 seconds for one of those.
-var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 
 func TestEndpoints(t *testing.T) {
 	t.Parallel()
+
+	client := &http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}
+	baseURL := startService(t, client)
+	deviceToken := issueDeviceToken(t, baseURL, client)
 
 	testCases := map[string]struct {
 		method              string
@@ -121,13 +115,40 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/problem+json",
 		},
+		"ListenbrainzValidateTokenReturnsValidWhenTokenIssued": {
+			method: http.MethodGet,
+			path:   "/listenbrainz/1/validate-token",
+			auth:   "Token " + deviceToken,
+			// Navidrome sends a body on this GET.
+			body:                "{}",
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzValidateTokenReturnsBadRequestWhenTokenMissing": {
+			method:              http.MethodGet,
+			path:                "/listenbrainz/1/validate-token",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzValidateTokenReturnsInvalidWhenTokenUnknown": {
+			method:              http.MethodGet,
+			path:                "/listenbrainz/1/validate-token",
+			auth:                "Token unknown",
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzValidateTokenReturnsInvalidWhenAdminToken": {
+			method:              http.MethodGet,
+			path:                "/listenbrainz/1/validate-token",
+			auth:                "Token " + adminToken,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
 	}
 
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-
-			baseURL := startService(t)
 
 			req, err := http.NewRequestWithContext(
 				t.Context(),
@@ -169,10 +190,37 @@ func TestEndpoints(t *testing.T) {
 	}
 }
 
-func startService(t *testing.T) string {
+func issueDeviceToken(t *testing.T, baseURL string, client *http.Client) string {
 	t.Helper()
 
-	port := strconv.Itoa(firstPort + int(nextPort.Add(1)))
+	req, err := http.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		baseURL+"/tokens",
+		strings.NewReader(`{"username":"test-user","deviceName":"test-device"}`),
+	)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Token "+adminToken)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+
+	defer func() { _ = resp.Body.Close() }()
+
+	require.Equal(t, http.StatusCreated, resp.StatusCode)
+
+	var issued struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&issued))
+
+	return issued.Token
+}
+
+func startService(t *testing.T, client *http.Client) string {
+	t.Helper()
+
+	port := "29100"
 	env := map[string]string{
 		"ATOLLA_STATS_ADMIN_TOKEN": adminToken,
 		"ATOLLA_STATS_DB_PATH":     filepath.Join(t.TempDir(), "test.db"),

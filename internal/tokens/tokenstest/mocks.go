@@ -114,3 +114,69 @@ func (_c *MockRepository_StoreToken_Call) RunAndReturn(run func(ctx context.Cont
 	_c.Call.Return(run)
 	return _c
 }
+
+// UsernameForTokenHash provides a mock function for the type MockRepository
+func (_mock *MockRepository) UsernameForTokenHash(ctx context.Context, hash []byte) (string, error) {
+	ret := _mock.Called(ctx, hash)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UsernameForTokenHash")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []byte) (string, error)); ok {
+		return returnFunc(ctx, hash)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []byte) string); ok {
+		r0 = returnFunc(ctx, hash)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []byte) error); ok {
+		r1 = returnFunc(ctx, hash)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepository_UsernameForTokenHash_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UsernameForTokenHash'
+type MockRepository_UsernameForTokenHash_Call struct {
+	*mock.Call
+}
+
+// UsernameForTokenHash is a helper method to define mock.On call
+//   - ctx context.Context
+//   - hash []byte
+func (_e *MockRepository_Expecter) UsernameForTokenHash(ctx any, hash any) *MockRepository_UsernameForTokenHash_Call {
+	return &MockRepository_UsernameForTokenHash_Call{Call: _e.mock.On("UsernameForTokenHash", ctx, hash)}
+}
+
+func (_c *MockRepository_UsernameForTokenHash_Call) Run(run func(ctx context.Context, hash []byte)) *MockRepository_UsernameForTokenHash_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []byte
+		if args[1] != nil {
+			arg1 = args[1].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_UsernameForTokenHash_Call) Return(s string, err error) *MockRepository_UsernameForTokenHash_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *MockRepository_UsernameForTokenHash_Call) RunAndReturn(run func(ctx context.Context, hash []byte) (string, error)) *MockRepository_UsernameForTokenHash_Call {
+	_c.Call.Return(run)
+	return _c
+}

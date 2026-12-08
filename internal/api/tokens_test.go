@@ -260,8 +260,12 @@ func TestPostTokens(t *testing.T) {
 
 			rec := httptest.NewRecorder()
 
-			api.NewHandler(slog.New(slog.DiscardHandler), tc.adminToken, tc.issuer(t)).
-				ServeHTTP(rec, req)
+			api.NewHandler(
+				slog.New(slog.DiscardHandler),
+				tc.adminToken,
+				tc.issuer(t),
+				apitest.NewMockTokenVerifier(t),
+			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)
 			assert.Equal(t, tc.expectedContentType, rec.Header().Get("Content-Type"))
