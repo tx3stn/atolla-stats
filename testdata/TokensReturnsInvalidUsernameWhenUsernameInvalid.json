@@ -1,0 +1,5 @@
+{
+  "code": "invalid_username",
+  "status": 400,
+  "title": "invalid username"
+}

@@ -1,0 +1,5 @@
+{
+  "code": "invalid_device_name",
+  "status": 400,
+  "title": "invalid device name"
+}
