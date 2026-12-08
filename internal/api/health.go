@@ -3,7 +3,7 @@ package api
 import "context"
 
 // GetHealthz handles GET /healthz.
-func (Server) GetHealthz(
+func (handler) GetHealthz(
 	context.Context,
 	GetHealthzRequestObject,
 ) (GetHealthzResponseObject, error) {

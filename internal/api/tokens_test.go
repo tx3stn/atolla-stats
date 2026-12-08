@@ -192,6 +192,58 @@ func TestPostTokens(t *testing.T) {
 			expectedContentType: "application/problem+json",
 			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
+		"ReturnsMalformedBodyWhenBodyHasUnknownField": {
+			adminToken: adminToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token " + adminToken,
+			body:                `{"username":"test-user","deviceName":"test-device","extra":1}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
+		},
+		"ReturnsMalformedBodyWhenFieldNameCaseDiffers": {
+			adminToken: adminToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token " + adminToken,
+			body:                `{"USERNAME":"test-user","deviceName":"test-device"}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
+		},
+		"ReturnsMalformedBodyWhenFieldNameDuplicated": {
+			adminToken: adminToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token " + adminToken,
+			body:                `{"username":"test-user","username":"other-user","deviceName":"test-device"}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
+		},
+		"ReturnsMalformedBodyWhenBodyHasTrailingData": {
+			adminToken: adminToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token " + adminToken,
+			body:                validBody + " trailing",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
+		},
 	}
 
 	for name, tc := range testCases {

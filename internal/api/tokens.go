@@ -10,11 +10,11 @@ import (
 )
 
 // PostTokens handles POST /tokens.
-func (s Server) PostTokens(
+func (h handler) PostTokens(
 	ctx context.Context,
 	request PostTokensRequestObject,
 ) (PostTokensResponseObject, error) {
-	issued, err := s.tokens.Issue(ctx, request.Body.Username, request.Body.DeviceName)
+	issued, err := h.tokens.Issue(ctx, request.Body.Username, request.Body.DeviceName)
 
 	switch {
 	case errors.Is(err, tokens.ErrInvalidUsername):

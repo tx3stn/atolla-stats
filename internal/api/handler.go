@@ -14,15 +14,15 @@ type TokenIssuer interface {
 	Issue(ctx context.Context, username, deviceName string) (tokens.Issued, error)
 }
 
-// Server implements the handler for every operation in openapi.yaml.
-type Server struct {
+// handler implements every operation in openapi.yaml.
+type handler struct {
 	tokens TokenIssuer
 }
 
 // NewHandler returns the configured http handler.
 func NewHandler(logger *slog.Logger, adminToken string, issuer TokenIssuer) http.Handler {
 	strictHandler := NewStrictHandlerWithOptions(
-		Server{tokens: issuer},
+		handler{tokens: issuer},
 		nil,
 		StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
@@ -48,7 +48,6 @@ func NewHandler(logger *slog.Logger, adminToken string, issuer TokenIssuer) http
 	)
 
 	return HandlerWithOptions(strictHandler, StdHTTPServerOptions{
-		BaseRouter:  http.NewServeMux(),
 		Middlewares: []MiddlewareFunc{requireAdminToken(adminToken)},
 	})
 }
