@@ -15,7 +15,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/tx3stn/atolla-stats/internal/listens"
-	"github.com/tx3stn/atolla-stats/internal/store/sqlite"
+	"github.com/tx3stn/atolla-stats/internal/store/statsstore"
 	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
@@ -25,7 +25,7 @@ var migrations embed.FS
 // Store implements tokens.Repository and listens.Repository.
 type Store struct {
 	db      *sql.DB
-	queries *sqlite.Queries
+	queries *statsstore.Queries
 }
 
 // Open opens the SQLite database at path, creating it if missing, and applies any pending
@@ -44,7 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 
-	return &Store{db: db, queries: sqlite.New(db)}, nil
+	return &Store{db: db, queries: statsstore.New(db)}, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
@@ -87,7 +87,7 @@ func (s *Store) StoreToken(ctx context.Context, username, deviceName string, has
 
 	if err := queries.CreateUser(
 		ctx,
-		sqlite.CreateUserParams{Username: username, CreatedAt: now},
+		statsstore.CreateUserParams{Username: username, CreatedAt: now},
 	); err != nil {
 		return fmt.Errorf("creating user: %w", err)
 	}
@@ -97,7 +97,7 @@ func (s *Store) StoreToken(ctx context.Context, username, deviceName string, has
 		return fmt.Errorf("getting user id: %w", err)
 	}
 
-	if err := queries.CreateToken(ctx, sqlite.CreateTokenParams{
+	if err := queries.CreateToken(ctx, statsstore.CreateTokenParams{
 		UserID:     userID,
 		DeviceName: deviceName,
 		Hash:       hash,
@@ -145,7 +145,7 @@ func (s *Store) StoreListens(
 	receivedAt := time.Now().Unix()
 
 	for _, record := range records {
-		listenID, err := queries.CreateListen(ctx, sqlite.CreateListenParams{
+		listenID, err := queries.CreateListen(ctx, statsstore.CreateListenParams{
 			UserID:                  userID,
 			TokenID:                 sql.NullInt64{Int64: tokenID, Valid: true},
 			ListenedAt:              record.ListenedAt,
@@ -182,7 +182,7 @@ func (s *Store) StoreListens(
 		}
 
 		for _, artist := range record.Artists {
-			if err := queries.CreateListenArtist(ctx, sqlite.CreateListenArtistParams{
+			if err := queries.CreateListenArtist(ctx, statsstore.CreateListenArtistParams{
 				ListenID: listenID,
 				Kind:     string(artist.Kind),
 				ArtistID: artist.ID,
@@ -192,7 +192,7 @@ func (s *Store) StoreListens(
 		}
 
 		for _, tag := range record.Tags {
-			if err := queries.CreateListenTag(ctx, sqlite.CreateListenTagParams{
+			if err := queries.CreateListenTag(ctx, statsstore.CreateListenTagParams{
 				ListenID: listenID,
 				Tag:      tag,
 			}); err != nil {

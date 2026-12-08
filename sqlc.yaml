@@ -2,8 +2,8 @@ version: "2"
 sql:
   - engine: sqlite
     schema: internal/store/migrations
-    queries: internal/store/sqlite/queries.sql
+    queries: internal/store/statsstore/queries.sql
     gen:
       go:
-        package: sqlite
-        out: internal/store/sqlite
+        package: statsstore
+        out: internal/store/statsstore
