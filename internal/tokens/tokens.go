@@ -25,13 +25,20 @@ type Issued struct {
 	Token      string
 }
 
+// Verified is a stored token and the user it was issued to.
+type Verified struct {
+	TokenID  int64
+	UserID   int64
+	Username string
+}
+
 // Repository stores users and their token hashes.
 type Repository interface {
 	// StoreToken creates the user if missing and stores the token hash, in one transaction.
 	StoreToken(ctx context.Context, username string, deviceName string, hash []byte) error
-	// UsernameForTokenHash returns the username the token hash was issued to, or
+	// TokenForHash returns the token with that hash and the user it was issued to, or
 	// ErrUnknownToken if no token has that hash.
-	UsernameForTokenHash(ctx context.Context, hash []byte) (string, error)
+	TokenForHash(ctx context.Context, hash []byte) (Verified, error)
 }
 
 // Service issues tokens.
@@ -69,19 +76,19 @@ func (s Service) Issue(ctx context.Context, username, deviceName string) (Issued
 	return Issued{Username: username, DeviceName: deviceName, Token: token}, nil
 }
 
-// Verify returns the username the token was issued to. It returns ErrMissingToken for an
-// empty token and ErrUnknownToken for a token that was never issued.
-func (s Service) Verify(ctx context.Context, token string) (string, error) {
+// Verify returns the stored token and the user it was issued to. It returns ErrMissingToken
+// for an empty token and ErrUnknownToken for a token that was never issued.
+func (s Service) Verify(ctx context.Context, token string) (Verified, error) {
 	if token == "" {
-		return "", ErrMissingToken
+		return Verified{}, ErrMissingToken
 	}
 
 	hash := sha256.Sum256([]byte(token))
 
-	username, err := s.repo.UsernameForTokenHash(ctx, hash[:])
+	verified, err := s.repo.TokenForHash(ctx, hash[:])
 	if err != nil {
-		return "", fmt.Errorf("looking up token: %w", err)
+		return Verified{}, fmt.Errorf("looking up token: %w", err)
 	}
 
-	return username, nil
+	return verified, nil
 }

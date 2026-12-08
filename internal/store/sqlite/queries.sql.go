@@ -7,7 +7,52 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 )
+
+const createListen = `-- name: CreateListen :exec
+INSERT INTO
+    listens (
+        user_id,
+        token_id,
+        listened_at,
+        received_at,
+        artist_name,
+        track_name,
+        release_name,
+        additional_info,
+        dedupe_key
+    )
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, listened_at, dedupe_key) DO NOTHING
+`
+
+type CreateListenParams struct {
+	UserID         int64
+	TokenID        sql.NullInt64
+	ListenedAt     int64
+	ReceivedAt     int64
+	ArtistName     string
+	TrackName      string
+	ReleaseName    sql.NullString
+	AdditionalInfo sql.NullString
+	DedupeKey      string
+}
+
+func (q *Queries) CreateListen(ctx context.Context, arg CreateListenParams) error {
+	_, err := q.db.ExecContext(ctx, createListen,
+		arg.UserID,
+		arg.TokenID,
+		arg.ListenedAt,
+		arg.ReceivedAt,
+		arg.ArtistName,
+		arg.TrackName,
+		arg.ReleaseName,
+		arg.AdditionalInfo,
+		arg.DedupeKey,
+	)
+	return err
+}
 
 const createToken = `-- name: CreateToken :exec
 INSERT INTO tokens (user_id, device_name, hash, created_at)
@@ -47,6 +92,29 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	return err
 }
 
+const getTokenByHash = `-- name: GetTokenByHash :one
+SELECT
+    tokens.id AS token_id,
+    users.id AS user_id,
+    users.username
+FROM tokens
+INNER JOIN users ON tokens.user_id = users.id
+WHERE tokens.hash = ?
+`
+
+type GetTokenByHashRow struct {
+	TokenID  int64
+	UserID   int64
+	Username string
+}
+
+func (q *Queries) GetTokenByHash(ctx context.Context, hash []byte) (GetTokenByHashRow, error) {
+	row := q.db.QueryRowContext(ctx, getTokenByHash, hash)
+	var i GetTokenByHashRow
+	err := row.Scan(&i.TokenID, &i.UserID, &i.Username)
+	return i, err
+}
+
 const getUserID = `-- name: GetUserID :one
 SELECT id FROM users
 WHERE username = ?
@@ -57,17 +125,4 @@ func (q *Queries) GetUserID(ctx context.Context, username string) (int64, error)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
-}
-
-const getUsernameByTokenHash = `-- name: GetUsernameByTokenHash :one
-SELECT users.username FROM tokens
-INNER JOIN users ON tokens.user_id = users.id
-WHERE tokens.hash = ?
-`
-
-func (q *Queries) GetUsernameByTokenHash(ctx context.Context, hash []byte) (string, error) {
-	row := q.db.QueryRowContext(ctx, getUsernameByTokenHash, hash)
-	var username string
-	err := row.Scan(&username)
-	return username, err
 }

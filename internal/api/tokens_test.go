@@ -265,6 +265,7 @@ func TestPostTokens(t *testing.T) {
 				tc.adminToken,
 				tc.issuer(t),
 				apitest.NewMockTokenVerifier(t),
+				apitest.NewMockListenSubmitter(t),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)

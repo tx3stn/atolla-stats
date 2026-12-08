@@ -17,10 +17,25 @@ import (
 	main "github.com/tx3stn/atolla-stats"
 )
 
+type pathStrings struct {
+	healthz                   string
+	tokens                    string
+	listenbrainzValidateToken string
+	listenbrainzSubmitListens string
+}
+
 const (
 	adminToken = "0123456789abcdef0123456789abcdef"
 )
 
+var paths = pathStrings{
+	healthz:                   "/healthz",
+	tokens:                    "/tokens",
+	listenbrainzValidateToken: "/listenbrainz/1/validate-token",
+	listenbrainzSubmitListens: "/listenbrainz/1/submit-listens",
+}
+
+//nolint:maintidx
 func TestEndpoints(t *testing.T) {
 	t.Parallel()
 
@@ -40,13 +55,13 @@ func TestEndpoints(t *testing.T) {
 	}{
 		"HealthzReturnsOK": {
 			method:              http.MethodGet,
-			path:                "/healthz",
+			path:                paths.healthz,
 			expectedStatus:      http.StatusOK,
 			expectedContentType: "application/json",
 		},
 		"TokensReturnsCreatedWhenValid": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Token " + adminToken,
 			body:                `{"username":"test-user","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusCreated,
@@ -54,7 +69,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsUsernameLowercased": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Token " + adminToken,
 			body:                `{"username":"Test-User","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusCreated,
@@ -62,7 +77,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsCreatedWhenSchemeLowercase": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "token " + adminToken,
 			body:                `{"username":"test-user","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusCreated,
@@ -70,7 +85,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsInvalidUsernameWhenUsernameInvalid": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Token " + adminToken,
 			body:                `{"username":"test user","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusBadRequest,
@@ -78,7 +93,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsInvalidDeviceNameWhenDeviceNameInvalid": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Token " + adminToken,
 			body:                `{"username":"test-user","deviceName":"test/device"}`,
 			expectedStatus:      http.StatusBadRequest,
@@ -86,14 +101,14 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsInvalidTokenWhenTokenMissing": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			body:                `{"username":"test-user","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusUnauthorized,
 			expectedContentType: "application/problem+json",
 		},
 		"TokensReturnsInvalidTokenWhenTokenWrong": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Token wrong",
 			body:                `{"username":"test-user","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusUnauthorized,
@@ -101,7 +116,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsInvalidTokenWhenSchemeWrong": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Bearer " + adminToken,
 			body:                `{"username":"test-user","deviceName":"test-device"}`,
 			expectedStatus:      http.StatusUnauthorized,
@@ -109,7 +124,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"TokensReturnsMalformedBodyWhenBodyMalformed": {
 			method:              http.MethodPost,
-			path:                "/tokens",
+			path:                paths.tokens,
 			auth:                "Token " + adminToken,
 			body:                "{",
 			expectedStatus:      http.StatusBadRequest,
@@ -117,7 +132,7 @@ func TestEndpoints(t *testing.T) {
 		},
 		"ListenbrainzValidateTokenReturnsValidWhenTokenIssued": {
 			method: http.MethodGet,
-			path:   "/listenbrainz/1/validate-token",
+			path:   paths.listenbrainzValidateToken,
 			auth:   "Token " + deviceToken,
 			// Navidrome sends a body on this GET.
 			body:                "{}",
@@ -126,22 +141,157 @@ func TestEndpoints(t *testing.T) {
 		},
 		"ListenbrainzValidateTokenReturnsBadRequestWhenTokenMissing": {
 			method:              http.MethodGet,
-			path:                "/listenbrainz/1/validate-token",
+			path:                paths.listenbrainzValidateToken,
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/json",
 		},
 		"ListenbrainzValidateTokenReturnsInvalidWhenTokenUnknown": {
 			method:              http.MethodGet,
-			path:                "/listenbrainz/1/validate-token",
+			path:                paths.listenbrainzValidateToken,
 			auth:                "Token unknown",
 			expectedStatus:      http.StatusOK,
 			expectedContentType: "application/json",
 		},
 		"ListenbrainzValidateTokenReturnsInvalidWhenAdminToken": {
 			method:              http.MethodGet,
-			path:                "/listenbrainz/1/validate-token",
+			path:                paths.listenbrainzValidateToken,
 			auth:                "Token " + adminToken,
 			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsOKWhenSingle": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765195200,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track",
+							"release_name": "Test Release",
+							"additional_info": {
+								"submission_client": "test-client"
+							}
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsOKWhenListenAlreadyStored": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765195200,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track",
+							"release_name": "Test Release",
+							"additional_info": {
+								"submission_client": "test-client"
+							}
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsOKWhenImport": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "import",
+				"payload": [
+					{
+						"listened_at": 1765195300,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "First Track"
+						}
+					},
+					{
+						"listened_at": 1765195400,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Second Track"
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsOKWhenPlayingNow": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "playing_now",
+				"payload": [
+					{
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track"
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsBadRequestWhenListenedAtTooHigh": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			auth:   "Token " + deviceToken,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 4102444800,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track"
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsBadRequestWhenBodyMalformed": {
+			method:              http.MethodPost,
+			path:                paths.listenbrainzSubmitListens,
+			auth:                "Token " + deviceToken,
+			body:                "{",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/json",
+		},
+		"ListenbrainzSubmitListensReturnsUnauthorizedWhenTokenMissing": {
+			method: http.MethodPost,
+			path:   paths.listenbrainzSubmitListens,
+			body: `{
+				"listen_type": "single",
+				"payload": [
+					{
+						"listened_at": 1765195200,
+						"track_metadata": {
+							"artist_name": "Test Artist",
+							"track_name": "Test Track"
+						}
+					}
+				]
+			}`,
+			expectedStatus:      http.StatusUnauthorized,
 			expectedContentType: "application/json",
 		},
 	}
@@ -196,7 +346,7 @@ func issueDeviceToken(t *testing.T, baseURL string, client *http.Client) string 
 	req, err := http.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
-		baseURL+"/tokens",
+		baseURL+paths.tokens,
 		strings.NewReader(`{"username":"test-user","deviceName":"test-device"}`),
 	)
 	require.NoError(t, err)
@@ -241,7 +391,7 @@ func startService(t *testing.T, client *http.Client) string {
 		req, err := http.NewRequestWithContext(
 			t.Context(),
 			http.MethodGet,
-			baseURL+"/healthz",
+			baseURL+paths.healthz,
 			nil,
 		)
 		if err != nil {

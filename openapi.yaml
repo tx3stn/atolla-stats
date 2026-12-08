@@ -141,6 +141,53 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListenBrainzError'
 
+  /listenbrainz/1/submit-listens:
+    post:
+      operationId: postSubmitListens
+      tags:
+        - listenbrainz
+      summary: Submit listens
+      description: |
+        Works like ListenBrainz's `submit-listens`, with the same rules and error messages. The
+        whole batch is checked before anything is stored, so it's stored completely or not at
+        all. A listen that's already stored is skipped. `playing_now` is checked but not stored.
+      security:
+        - deviceToken: []
+      requestBody:
+        description: The listens, in ListenBrainz's format.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitListensRequest'
+      responses:
+        '200':
+          description: The listens were accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitListensResponse'
+        '400':
+          description: |
+            The body isn't valid JSON in this shape, or a listen breaks a rule. `listen_index`
+            names the first listen that broke one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListenBrainzError'
+        '401':
+          description: The device token is missing or unknown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListenBrainzError'
+        '500':
+          description: The server failed to store the listens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListenBrainzError'
+
 components:
   securitySchemes:
     adminToken:
@@ -268,6 +315,141 @@ components:
           examples:
             - test-user
 
+    SubmitListensRequest:
+      type: object
+      description: Listens in ListenBrainz's format. Other top-level keys are ignored, as ListenBrainz does.
+      x-lint-ignore:
+        - owasp-no-additionalProperties
+        - owasp-constrained-additionalProperties
+      required:
+        - listen_type
+        - payload
+      additionalProperties: true
+      examples:
+        - listen_type: single
+          payload:
+            - listened_at: 1765195200
+              track_metadata:
+                artist_name: Test Artist
+                track_name: Test Track
+      properties:
+        listen_type:
+          x-lint-ignore: camel-case-properties
+          type: string
+          enum:
+            - single
+            - playing_now
+            - import
+          description: |
+            `single` and `playing_now` take exactly one listen, `import` takes up to 1000.
+          examples:
+            - single
+        payload:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/Listen'
+
+    Listen:
+      type: object
+      description: One listen. No other keys are allowed, as ListenBrainz does.
+      required:
+        - track_metadata
+      additionalProperties: false
+      examples:
+        - listened_at: 1765195200
+          track_metadata:
+            artist_name: Test Artist
+            track_name: Test Track
+      properties:
+        listened_at:
+          x-lint-ignore: camel-case-properties
+          type: integer
+          format: int64
+          minimum: 1033430400
+          maximum: 9223372036854775807
+          description: |
+            When the listen happened, in Unix seconds. Required for `single` and `import`, and not
+            allowed for `playing_now`. It must be less than an hour ahead of the server's clock.
+          examples:
+            - 1765195200
+        track_metadata:
+          x-lint-ignore: camel-case-properties
+          $ref: '#/components/schemas/TrackMetadata'
+
+    TrackMetadata:
+      type: object
+      description: The track. Other keys are allowed and ignored, as ListenBrainz does.
+      x-lint-ignore:
+        - owasp-no-additionalProperties
+        - owasp-constrained-additionalProperties
+      required:
+        - artist_name
+        - track_name
+      additionalProperties: true
+      examples:
+        - artist_name: Test Artist
+          track_name: Test Track
+          release_name: Test Release
+      properties:
+        artist_name:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The artist. Must not be empty once surrounding whitespace is trimmed.
+          examples:
+            - Test Artist
+        track_name:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The track title. Must not be empty once surrounding whitespace is trimmed.
+          examples:
+            - Test Track
+        release_name:
+          x-lint-ignore:
+            - camel-case-properties
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: Dropped if it's empty once surrounding whitespace is trimmed.
+          examples:
+            - Test Release
+        additional_info:
+          x-lint-ignore: camel-case-properties
+          $ref: '#/components/schemas/AdditionalInfo'
+
+    AdditionalInfo:
+      type: object
+      description: Anything else about the listen. Stored as JSON.
+      x-lint-ignore:
+        - owasp-no-additionalProperties
+        - owasp-constrained-additionalProperties
+      additionalProperties: true
+      examples:
+        - submission_client: atolla
+
+    SubmitListensResponse:
+      type: object
+      description: The response to accepted listens, in ListenBrainz's shape.
+      required:
+        - status
+      additionalProperties: false
+      examples:
+        - status: ok
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+          examples:
+            - ok
+
     ListenBrainzError:
       type: object
       description: ListenBrainz's error shape, used on every `/listenbrainz` route.
@@ -294,6 +476,17 @@ components:
           description: What went wrong.
           examples:
             - You need to provide an Authorization token.
+        listen_index:
+          x-lint-ignore: camel-case-properties
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 999
+          description: |
+            The first listen in `payload` that broke a rule, counting from 0. Only sent when a
+            single listen is at fault.
+          examples:
+            - 0
 
     Problem:
       type: object

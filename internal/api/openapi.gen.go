@@ -8,6 +8,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -64,6 +65,42 @@ func (e ProblemCode) Valid() bool {
 	}
 }
 
+// Defines values for SubmitListensRequestListenType.
+const (
+	SubmitListensRequestListenTypeImport     SubmitListensRequestListenType = "import"
+	SubmitListensRequestListenTypePlayingNow SubmitListensRequestListenType = "playing_now"
+	SubmitListensRequestListenTypeSingle     SubmitListensRequestListenType = "single"
+)
+
+// Valid indicates whether the value is a known member of the SubmitListensRequestListenType enum.
+func (e SubmitListensRequestListenType) Valid() bool {
+	switch e {
+	case SubmitListensRequestListenTypeImport:
+		return true
+	case SubmitListensRequestListenTypePlayingNow:
+		return true
+	case SubmitListensRequestListenTypeSingle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitListensResponseStatus.
+const (
+	SubmitListensResponseStatusOk SubmitListensResponseStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the SubmitListensResponseStatus enum.
+func (e SubmitListensResponseStatus) Valid() bool {
+	switch e {
+	case SubmitListensResponseStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ValidateTokenResponseCode.
 const (
 	ValidateTokenResponseCodeN200 ValidateTokenResponseCode = 200
@@ -97,6 +134,11 @@ func (e ValidateTokenResponseMessage) Valid() bool {
 	}
 }
 
+// AdditionalInfo Anything else about the listen. Stored as JSON.
+//
+// Examples: {"submission_client":"atolla"}
+type AdditionalInfo map[string]any
+
 // Health The server's status.
 //
 // Examples: {"status":"ok"}
@@ -107,6 +149,23 @@ type Health struct {
 
 // HealthStatus Examples: ok
 type HealthStatus string
+
+// Listen One listen. No other keys are allowed, as ListenBrainz does.
+//
+// Examples: {"listened_at":1765195200,"track_metadata":{"artist_name":"Test Artist","track_name":"Test Track"}}
+type Listen struct {
+	// ListenedAt When the listen happened, in Unix seconds. Required for `single` and `import`, and not
+	// allowed for `playing_now`. It must be less than an hour ahead of the server's clock.
+	//
+	//
+	// Examples: 1765195200
+	ListenedAt *int64 `json:"listened_at,omitempty"`
+
+	// TrackMetadata The track. Other keys are allowed and ignored, as ListenBrainz does.
+	//
+	// Examples: {"artist_name":"Test Artist","release_name":"Test Release","track_name":"Test Track"}
+	TrackMetadata TrackMetadata `json:"track_metadata"`
+}
 
 // ListenBrainzError ListenBrainz's error shape, used on every `/listenbrainz` route.
 //
@@ -121,6 +180,13 @@ type ListenBrainzError struct {
 	//
 	// Examples: You need to provide an Authorization token.
 	Error string `json:"error"`
+
+	// ListenIndex The first listen in `payload` that broke a rule, counting from 0. Only sent when a
+	// single listen is at fault.
+	//
+	//
+	// Examples: 0
+	ListenIndex *int64 `json:"listen_index,omitempty"`
 }
 
 // Problem RFC 9457 problem details, served as `application/problem+json`.
@@ -147,6 +213,35 @@ type Problem struct {
 //
 // Examples: invalid_token
 type ProblemCode string
+
+// SubmitListensRequest Listens in ListenBrainz's format. Other top-level keys are ignored, as ListenBrainz does.
+//
+// Examples: {"listen_type":"single","payload":[{"listened_at":1765195200,"track_metadata":{"artist_name":"Test Artist","track_name":"Test Track"}}]}
+type SubmitListensRequest struct {
+	// ListenType `single` and `playing_now` take exactly one listen, `import` takes up to 1000.
+	//
+	//
+	// Examples: single
+	ListenType           SubmitListensRequestListenType `json:"listen_type"`
+	Payload              []Listen                       `json:"payload"`
+	AdditionalProperties map[string]any                 `json:"-"`
+}
+
+// SubmitListensRequestListenType `single` and `playing_now` take exactly one listen, `import` takes up to 1000.
+//
+// Examples: single
+type SubmitListensRequestListenType string
+
+// SubmitListensResponse The response to accepted listens, in ListenBrainz's shape.
+//
+// Examples: {"status":"ok"}
+type SubmitListensResponse struct {
+	// Status Examples: ok
+	Status SubmitListensResponseStatus `json:"status"`
+}
+
+// SubmitListensResponseStatus Examples: ok
+type SubmitListensResponseStatus string
 
 // TokenRequest A request for a device token.
 //
@@ -177,6 +272,32 @@ type TokenResponse struct {
 
 	// Username Examples: test-user
 	Username string `json:"username"`
+}
+
+// TrackMetadata The track. Other keys are allowed and ignored, as ListenBrainz does.
+//
+// Examples: {"artist_name":"Test Artist","release_name":"Test Release","track_name":"Test Track"}
+type TrackMetadata struct {
+	// AdditionalInfo Anything else about the listen. Stored as JSON.
+	//
+	// Examples: {"submission_client":"atolla"}
+	AdditionalInfo *AdditionalInfo `json:"additional_info,omitempty"`
+
+	// ArtistName The artist. Must not be empty once surrounding whitespace is trimmed.
+	//
+	// Examples: Test Artist
+	ArtistName string `json:"artist_name"`
+
+	// ReleaseName Dropped if it's empty once surrounding whitespace is trimmed.
+	//
+	// Examples: Test Release
+	ReleaseName *string `json:"release_name,omitempty"`
+
+	// TrackName The track title. Must not be empty once surrounding whitespace is trimmed.
+	//
+	// Examples: Test Track
+	TrackName            string         `json:"track_name"`
+	AdditionalProperties map[string]any `json:"-"`
 }
 
 // ValidateTokenResponse Whether a device token is valid, in ListenBrainz's shape.
@@ -214,14 +335,210 @@ type adminTokenContextKey string
 // deviceTokenContextKey is the context key for deviceToken security scheme
 type deviceTokenContextKey string
 
+// PostSubmitListensJSONRequestBody defines body for PostSubmitListens for application/json ContentType.
+type PostSubmitListensJSONRequestBody = SubmitListensRequest
+
 // PostTokensJSONRequestBody defines body for PostTokens for application/json ContentType.
 type PostTokensJSONRequestBody = TokenRequest
+
+// Getter for additional properties for SubmitListensRequest. Returns the specified
+// element and whether it was found
+func (a SubmitListensRequest) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for SubmitListensRequest
+func (a *SubmitListensRequest) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for SubmitListensRequest to handle AdditionalProperties
+func (a *SubmitListensRequest) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["listen_type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ListenType)
+		if err != nil {
+			return fmt.Errorf("error reading 'listen_type': %w", err)
+		}
+		delete(object, "listen_type")
+	}
+
+	if raw, found := object["payload"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Payload)
+		if err != nil {
+			return fmt.Errorf("error reading 'payload': %w", err)
+		}
+		delete(object, "payload")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for SubmitListensRequest to handle AdditionalProperties
+func (a SubmitListensRequest) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["listen_type"], err = runtime.JSONMarshal(a.ListenType)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'listen_type': %w", err)
+	}
+
+	if a.Payload != nil {
+		object["payload"], err = runtime.JSONMarshal(a.Payload)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'payload': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for TrackMetadata. Returns the specified
+// element and whether it was found
+func (a TrackMetadata) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for TrackMetadata
+func (a *TrackMetadata) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for TrackMetadata to handle AdditionalProperties
+func (a *TrackMetadata) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["additional_info"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.AdditionalInfo)
+		if err != nil {
+			return fmt.Errorf("error reading 'additional_info': %w", err)
+		}
+		delete(object, "additional_info")
+	}
+
+	if raw, found := object["artist_name"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ArtistName)
+		if err != nil {
+			return fmt.Errorf("error reading 'artist_name': %w", err)
+		}
+		delete(object, "artist_name")
+	}
+
+	if raw, found := object["release_name"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ReleaseName)
+		if err != nil {
+			return fmt.Errorf("error reading 'release_name': %w", err)
+		}
+		delete(object, "release_name")
+	}
+
+	if raw, found := object["track_name"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.TrackName)
+		if err != nil {
+			return fmt.Errorf("error reading 'track_name': %w", err)
+		}
+		delete(object, "track_name")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for TrackMetadata to handle AdditionalProperties
+func (a TrackMetadata) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.AdditionalInfo != nil {
+		object["additional_info"], err = runtime.JSONMarshal(a.AdditionalInfo)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'additional_info': %w", err)
+		}
+	}
+
+	object["artist_name"], err = runtime.JSONMarshal(a.ArtistName)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'artist_name': %w", err)
+	}
+
+	if a.ReleaseName != nil {
+		object["release_name"], err = runtime.JSONMarshal(a.ReleaseName)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'release_name': %w", err)
+		}
+	}
+
+	object["track_name"], err = runtime.JSONMarshal(a.TrackName)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'track_name': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealthz Check the server is running
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
+	// PostSubmitListens Submit listens
+	// (POST /listenbrainz/1/submit-listens)
+	PostSubmitListens(w http.ResponseWriter, r *http.Request)
 	// GetValidateToken Check a device token
 	// (GET /listenbrainz/1/validate-token)
 	GetValidateToken(w http.ResponseWriter, r *http.Request)
@@ -244,6 +561,26 @@ func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealthz(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSubmitListens operation middleware
+func (siw *ServerInterfaceWrapper) PostSubmitListens(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSubmitListens(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -416,6 +753,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tokens", wrapper.PostTokens)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/listenbrainz/1/validate-token", wrapper.GetValidateToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/listenbrainz/1/submit-listens", wrapper.PostSubmitListens)
 
 	return m
 }
@@ -437,6 +775,70 @@ func (response GetHealthz200JSONResponse) VisitGetHealthzResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSubmitListensRequestObject struct {
+	Body *PostSubmitListensJSONRequestBody
+}
+
+type PostSubmitListensResponseObject interface {
+	VisitPostSubmitListensResponse(w http.ResponseWriter) error
+}
+
+type PostSubmitListens200JSONResponse SubmitListensResponse
+
+func (response PostSubmitListens200JSONResponse) VisitPostSubmitListensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSubmitListens400JSONResponse ListenBrainzError
+
+func (response PostSubmitListens400JSONResponse) VisitPostSubmitListensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSubmitListens401JSONResponse ListenBrainzError
+
+func (response PostSubmitListens401JSONResponse) VisitPostSubmitListensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSubmitListens500JSONResponse ListenBrainzError
+
+func (response PostSubmitListens500JSONResponse) VisitPostSubmitListensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -559,6 +961,9 @@ type StrictServerInterface interface {
 	// GetHealthz Check the server is running
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
+	// PostSubmitListens Submit listens
+	// (POST /listenbrainz/1/submit-listens)
+	PostSubmitListens(ctx context.Context, request PostSubmitListensRequestObject) (PostSubmitListensResponseObject, error)
 	// GetValidateToken Check a device token
 	// (GET /listenbrainz/1/validate-token)
 	GetValidateToken(ctx context.Context, request GetValidateTokenRequestObject) (GetValidateTokenResponseObject, error)
@@ -626,6 +1031,37 @@ func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthzResponseObject); ok {
 		if err := validResponse.VisitGetHealthzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostSubmitListens operation middleware
+func (sh *strictHandler) PostSubmitListens(w http.ResponseWriter, r *http.Request) {
+	var request PostSubmitListensRequestObject
+
+	var body PostSubmitListensJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostSubmitListens(ctx, request.(PostSubmitListensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostSubmitListens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostSubmitListensResponseObject); ok {
+		if err := validResponse.VisitPostSubmitListensResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

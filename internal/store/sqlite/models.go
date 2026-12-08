@@ -4,6 +4,23 @@
 
 package sqlite
 
+import (
+	"database/sql"
+)
+
+type Listen struct {
+	ID             int64
+	UserID         int64
+	TokenID        sql.NullInt64
+	ListenedAt     int64
+	ReceivedAt     int64
+	ArtistName     string
+	TrackName      string
+	ReleaseName    sql.NullString
+	AdditionalInfo sql.NullString
+	DedupeKey      string
+}
+
 type Token struct {
 	ID         int64
 	UserID     int64

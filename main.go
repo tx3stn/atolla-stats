@@ -12,6 +12,7 @@ import (
 
 	"github.com/tx3stn/atolla-stats/internal/api"
 	"github.com/tx3stn/atolla-stats/internal/config"
+	"github.com/tx3stn/atolla-stats/internal/listens"
 	"github.com/tx3stn/atolla-stats/internal/server"
 	"github.com/tx3stn/atolla-stats/internal/store"
 	"github.com/tx3stn/atolla-stats/internal/tokens"
@@ -67,7 +68,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}()
 
 	tokenService := tokens.NewService(db)
-	handler := api.NewHandler(logger, cfg.AdminToken, tokenService, tokenService)
+	handler := api.NewHandler(
+		logger,
+		cfg.AdminToken,
+		tokenService,
+		tokenService,
+		listens.NewService(db),
+	)
 
 	srv := server.New(":"+cfg.Port, handler, logger)
 	if err := srv.Run(ctx); err != nil {

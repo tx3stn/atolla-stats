@@ -1,10 +1,11 @@
-// Package store keeps users and tokens in SQLite.
+// Package store keeps users, tokens and listens in SQLite.
 package store
 
 import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"github.com/ncruces/go-sqlite3/driver"
 	"github.com/pressly/goose/v3"
 
+	"github.com/tx3stn/atolla-stats/internal/listens"
 	"github.com/tx3stn/atolla-stats/internal/store/sqlite"
 	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
@@ -21,7 +23,7 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Store implements tokens.Repository.
+// Store implements tokens.Repository and listens.Repository.
 type Store struct {
 	db      *sql.DB
 	queries *sqlite.Queries
@@ -112,17 +114,70 @@ func (s *Store) StoreToken(ctx context.Context, username, deviceName string, has
 	return nil
 }
 
-// UsernameForTokenHash returns the username the token hash was issued to, or
+// TokenForHash returns the token with that hash and the user it was issued to, or
 // tokens.ErrUnknownToken if no token has that hash.
-func (s *Store) UsernameForTokenHash(ctx context.Context, hash []byte) (string, error) {
-	username, err := s.queries.GetUsernameByTokenHash(ctx, hash)
+func (s *Store) TokenForHash(ctx context.Context, hash []byte) (tokens.Verified, error) {
+	row, err := s.queries.GetTokenByHash(ctx, hash)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", tokens.ErrUnknownToken
+		return tokens.Verified{}, tokens.ErrUnknownToken
 	}
 
 	if err != nil {
-		return "", fmt.Errorf("getting username: %w", err)
+		return tokens.Verified{}, fmt.Errorf("getting token: %w", err)
 	}
 
-	return username, nil
+	return tokens.Verified{TokenID: row.TokenID, UserID: row.UserID, Username: row.Username}, nil
+}
+
+// StoreListens stores the records in one transaction, skipping any that duplicate a stored
+// listen.
+func (s *Store) StoreListens(
+	ctx context.Context,
+	userID, tokenID int64,
+	records []listens.Record,
+) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	queries := s.queries.WithTx(tx)
+	receivedAt := time.Now().Unix()
+
+	for _, record := range records {
+		var additionalInfo sql.NullString
+
+		if record.AdditionalInfo != nil {
+			raw, err := json.Marshal(record.AdditionalInfo, json.Deterministic(true))
+			if err != nil {
+				return fmt.Errorf("encoding additional_info: %w", err)
+			}
+
+			additionalInfo = sql.NullString{String: string(raw), Valid: true}
+		}
+
+		if err := queries.CreateListen(ctx, sqlite.CreateListenParams{
+			UserID:     userID,
+			TokenID:    sql.NullInt64{Int64: tokenID, Valid: true},
+			ListenedAt: record.ListenedAt,
+			ReceivedAt: receivedAt,
+			ArtistName: record.ArtistName,
+			TrackName:  record.TrackName,
+			ReleaseName: sql.NullString{
+				String: record.ReleaseName,
+				Valid:  record.ReleaseName != "",
+			},
+			AdditionalInfo: additionalInfo,
+			DedupeKey:      record.DedupeKey,
+		}); err != nil {
+			return fmt.Errorf("creating listen: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing transaction: %w", err)
+	}
+
+	return nil
 }

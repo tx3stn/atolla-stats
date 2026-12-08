@@ -5,13 +5,15 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"strings"
+
+	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
 type deviceAuthKey struct{}
 
 // deviceAuth is the result of verifying a request's device token.
 type deviceAuth struct {
-	username string
+	verified tokens.Verified
 	err      error
 }
 
@@ -62,11 +64,11 @@ func deviceToken(verifier TokenVerifier) MiddlewareFunc {
 				return
 			}
 
-			username, err := verifier.Verify(r.Context(), headerToken(r))
+			verified, err := verifier.Verify(r.Context(), headerToken(r))
 			ctx := context.WithValue(
 				r.Context(),
 				deviceAuthKey{},
-				deviceAuth{username: username, err: err},
+				deviceAuth{verified: verified, err: err},
 			)
 
 			next.ServeHTTP(w, r.WithContext(ctx))

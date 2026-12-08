@@ -185,23 +185,23 @@ func TestServiceVerify(t *testing.T) {
 	testCases := map[string]struct {
 		token         string
 		repo          func(t *testing.T) *tokenstest.MockRepository
-		expected      string
+		expected      tokens.Verified
 		expectedError error
 	}{
-		"ReturnsUsernameWhenTokenKnown": {
+		"ReturnsVerifiedWhenTokenKnown": {
 			token: "test-token",
 			repo: func(t *testing.T) *tokenstest.MockRepository {
 				t.Helper()
 
 				m := tokenstest.NewMockRepository(t)
 				m.EXPECT().
-					UsernameForTokenHash(mock.Anything, hash[:]).
-					Return("test-user", nil).
+					TokenForHash(mock.Anything, hash[:]).
+					Return(tokens.Verified{TokenID: 2, UserID: 1, Username: "test-user"}, nil).
 					Once()
 
 				return m
 			},
-			expected: "test-user",
+			expected: tokens.Verified{TokenID: 2, UserID: 1, Username: "test-user"},
 		},
 		"ReturnsErrorWhenTokenEmpty": {
 			token: "",
@@ -219,8 +219,8 @@ func TestServiceVerify(t *testing.T) {
 
 				m := tokenstest.NewMockRepository(t)
 				m.EXPECT().
-					UsernameForTokenHash(mock.Anything, hash[:]).
-					Return("", tokens.ErrUnknownToken).
+					TokenForHash(mock.Anything, hash[:]).
+					Return(tokens.Verified{}, tokens.ErrUnknownToken).
 					Once()
 
 				return m
@@ -234,8 +234,8 @@ func TestServiceVerify(t *testing.T) {
 
 				m := tokenstest.NewMockRepository(t)
 				m.EXPECT().
-					UsernameForTokenHash(mock.Anything, hash[:]).
-					Return("", errStore).
+					TokenForHash(mock.Anything, hash[:]).
+					Return(tokens.Verified{}, errStore).
 					Once()
 
 				return m

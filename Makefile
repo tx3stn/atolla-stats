@@ -40,6 +40,7 @@ lint-openapi:
 
 .PHONY: lint-sql
 lint-sql:
+	sqlfluff fix --dialect sqlite ./internal/store/
 	sqlfluff lint --dialect sqlite ./internal/store/
 
 .PHONY: test

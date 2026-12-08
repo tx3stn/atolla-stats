@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/tx3stn/atolla-stats/internal/listens"
 	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
@@ -15,14 +16,25 @@ type TokenIssuer interface {
 	Issue(ctx context.Context, username, deviceName string) (tokens.Issued, error)
 }
 
-// TokenVerifier returns the username a device token was issued to.
+// TokenVerifier returns the stored token and the user a device token was issued to.
 type TokenVerifier interface {
-	Verify(ctx context.Context, token string) (string, error)
+	Verify(ctx context.Context, token string) (tokens.Verified, error)
+}
+
+// ListenSubmitter validates and stores listens.
+type ListenSubmitter interface {
+	Submit(
+		ctx context.Context,
+		userID, tokenID int64,
+		listenType listens.ListenType,
+		batch []listens.Listen,
+	) error
 }
 
 // handler implements every operation in openapi.yaml.
 type handler struct {
-	tokens TokenIssuer
+	tokens  TokenIssuer
+	listens ListenSubmitter
 }
 
 // NewHandler returns the configured http handler.
@@ -31,12 +43,30 @@ func NewHandler(
 	adminToken string,
 	issuer TokenIssuer,
 	verifier TokenVerifier,
+	submitter ListenSubmitter,
 ) http.Handler {
 	strictHandler := NewStrictHandlerWithOptions(
-		handler{tokens: issuer},
+		handler{tokens: issuer, listens: submitter},
 		nil,
 		StrictHTTPServerOptions{
-			RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
+				if strings.HasPrefix(r.URL.Path, "/listenbrainz/") {
+					// ListenBrainz checks the token before it parses the body.
+					auth, _ := r.Context().Value(deviceAuthKey{}).(deviceAuth)
+					if lbErr, ok := unauthorized(auth.err); ok {
+						writeListenBrainzError(w, lbErr)
+
+						return
+					}
+
+					writeListenBrainzError(w, ListenBrainzError{
+						Code:  http.StatusBadRequest,
+						Error: "Cannot parse JSON document.",
+					})
+
+					return
+				}
+
 				writeProblem(w, Problem{
 					Code:   ProblemCodeMalformedBody,
 					Status: http.StatusBadRequest,
