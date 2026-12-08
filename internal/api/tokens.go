@@ -2,19 +2,40 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
+
+	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
 // PostTokens handles POST /tokens.
-//
-// TODO: issue the token once the store exists.
-func (Server) PostTokens(
-	context.Context,
-	PostTokensRequestObject,
+func (s Server) PostTokens(
+	ctx context.Context,
+	request PostTokensRequestObject,
 ) (PostTokensResponseObject, error) {
-	return PostTokens500ApplicationProblemPlusJSONResponse{
-		Code:   ProblemCodeNotImplemented,
-		Status: http.StatusInternalServerError,
-		Title:  "not implemented",
+	issued, err := s.tokens.Issue(ctx, request.Body.Username, request.Body.DeviceName)
+
+	switch {
+	case errors.Is(err, tokens.ErrInvalidUsername):
+		return PostTokens400ApplicationProblemPlusJSONResponse{
+			Code:   ProblemCodeInvalidUsername,
+			Status: http.StatusBadRequest,
+			Title:  "invalid username",
+		}, nil
+	case errors.Is(err, tokens.ErrInvalidDeviceName):
+		return PostTokens400ApplicationProblemPlusJSONResponse{
+			Code:   ProblemCodeInvalidDeviceName,
+			Status: http.StatusBadRequest,
+			Title:  "invalid device name",
+		}, nil
+	case err != nil:
+		return nil, fmt.Errorf("error issuing token: %w", err)
+	}
+
+	return PostTokens201JSONResponse{
+		Username:   issued.Username,
+		DeviceName: issued.DeviceName,
+		Token:      issued.Token,
 	}, nil
 }

@@ -12,6 +12,8 @@ import (
 	"github.com/tx3stn/atolla-stats/internal/api"
 	"github.com/tx3stn/atolla-stats/internal/config"
 	"github.com/tx3stn/atolla-stats/internal/server"
+	"github.com/tx3stn/atolla-stats/internal/store"
+	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
 // version is the build version, injected at build time via -ldflags
@@ -39,7 +41,20 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	logger.Info("starting", slog.String("version", version))
 
-	srv := server.New(":"+cfg.Port, api.NewHandler(logger, cfg.AdminToken), logger)
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		return fmt.Errorf("error opening store: %w", err)
+	}
+
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Error("closing store", slog.Any("error", err))
+		}
+	}()
+
+	handler := api.NewHandler(logger, cfg.AdminToken, tokens.NewService(db))
+
+	srv := server.New(":"+cfg.Port, handler, logger)
 	if err := srv.Run(ctx); err != nil {
 		return fmt.Errorf("error running server: %w", err)
 	}

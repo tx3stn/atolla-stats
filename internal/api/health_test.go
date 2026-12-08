@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/tx3stn/atolla-stats/internal/api"
+	"github.com/tx3stn/atolla-stats/internal/api/apitest"
 )
 
 func TestGetHealthz(t *testing.T) {
@@ -16,7 +17,13 @@ func TestGetHealthz(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	api.NewHandler(slog.New(slog.DiscardHandler), adminToken).ServeHTTP(
+	handler := api.NewHandler(
+		slog.New(slog.DiscardHandler),
+		adminToken,
+		apitest.NewMockTokenIssuer(t),
+	)
+
+	handler.ServeHTTP(
 		rec,
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil),
 	)

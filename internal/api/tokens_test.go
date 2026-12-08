@@ -1,7 +1,7 @@
 package api_test
 
 import (
-	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -9,53 +9,165 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/tx3stn/atolla-stats/internal/api"
+	"github.com/tx3stn/atolla-stats/internal/api/apitest"
+	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
 const adminToken = "0123456789abcdef0123456789abcdef"
 
-func TestPostTokensReturnsProblem(t *testing.T) {
+var errIssue = errors.New("issue failed")
+
+func TestPostTokens(t *testing.T) {
 	t.Parallel()
 
 	validBody := `{"username":"test-user","deviceName":"test-device"}`
 
 	testCases := map[string]struct {
-		authorization  string
-		body           string
-		expectedStatus int
-		expectedCode   api.ProblemCode
+		issuer              func(t *testing.T) *apitest.MockTokenIssuer
+		authorization       string
+		body                string
+		expectedStatus      int
+		expectedContentType string
+		expectedBody        string
 	}{
+		"ReturnsCreatedWhenValid": {
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				m := apitest.NewMockTokenIssuer(t)
+				m.EXPECT().
+					Issue(mock.Anything, "test-user", "test-device").
+					Return(tokens.Issued{
+						Username:   "test-user",
+						DeviceName: "test-device",
+						Token:      "test-token",
+					}, nil).
+					Once()
+
+				return m
+			},
+			authorization:       "Token " + adminToken,
+			body:                validBody,
+			expectedStatus:      http.StatusCreated,
+			expectedContentType: "application/json",
+			expectedBody:        `{"username":"test-user","deviceName":"test-device","token":"test-token"}`,
+		},
+		"ReturnsInvalidUsernameWhenUsernameInvalid": {
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				m := apitest.NewMockTokenIssuer(t)
+				m.EXPECT().
+					Issue(mock.Anything, "test user", "test-device").
+					Return(tokens.Issued{}, tokens.ErrInvalidUsername).
+					Once()
+
+				return m
+			},
+			authorization:       "Token " + adminToken,
+			body:                `{"username":"test user","deviceName":"test-device"}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_username","status":400,"title":"invalid username"}`,
+		},
+		"ReturnsInvalidDeviceNameWhenDeviceNameInvalid": {
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				m := apitest.NewMockTokenIssuer(t)
+				m.EXPECT().
+					Issue(mock.Anything, "test-user", "test/device").
+					Return(tokens.Issued{}, tokens.ErrInvalidDeviceName).
+					Once()
+
+				return m
+			},
+			authorization:       "Token " + adminToken,
+			body:                `{"username":"test-user","deviceName":"test/device"}`,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_device_name","status":400,"title":"invalid device name"}`,
+		},
+		"ReturnsInternalWhenIssueFails": {
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				m := apitest.NewMockTokenIssuer(t)
+				m.EXPECT().
+					Issue(mock.Anything, "test-user", "test-device").
+					Return(tokens.Issued{}, errIssue).
+					Once()
+
+				return m
+			},
+			authorization:       "Token " + adminToken,
+			body:                validBody,
+			expectedStatus:      http.StatusInternalServerError,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
+		},
 		"ReturnsInvalidTokenWhenTokenMissing": {
-			authorization:  "",
-			body:           validBody,
-			expectedStatus: http.StatusUnauthorized,
-			expectedCode:   api.ProblemCodeInvalidToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "",
+			body:                validBody,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 		"ReturnsInvalidTokenWhenTokenWrong": {
-			authorization:  "Token wrong",
-			body:           validBody,
-			expectedStatus: http.StatusUnauthorized,
-			expectedCode:   api.ProblemCodeInvalidToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token wrong",
+			body:                validBody,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 		"ReturnsInvalidTokenWhenSchemeWrong": {
-			authorization:  "Bearer " + adminToken,
-			body:           validBody,
-			expectedStatus: http.StatusUnauthorized,
-			expectedCode:   api.ProblemCodeInvalidToken,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Bearer " + adminToken,
+			body:                validBody,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
 		},
 		"ReturnsMalformedBodyWhenBodyMalformed": {
-			authorization:  "Token " + adminToken,
-			body:           "{",
-			expectedStatus: http.StatusBadRequest,
-			expectedCode:   api.ProblemCodeMalformedBody,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "Token " + adminToken,
+			body:                "{",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
 		},
 		"ReturnsMalformedBodyWhenSchemeLowercaseAndBodyMalformed": {
-			authorization:  "token " + adminToken,
-			body:           "{",
-			expectedStatus: http.StatusBadRequest,
-			expectedCode:   api.ProblemCodeMalformedBody,
+			issuer: func(t *testing.T) *apitest.MockTokenIssuer {
+				t.Helper()
+
+				return apitest.NewMockTokenIssuer(t)
+			},
+			authorization:       "token " + adminToken,
+			body:                "{",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"malformed_body","status":400,"title":"malformed body"}`,
 		},
 	}
 
@@ -73,14 +185,12 @@ func TestPostTokensReturnsProblem(t *testing.T) {
 
 			rec := httptest.NewRecorder()
 
-			api.NewHandler(slog.New(slog.DiscardHandler), adminToken).ServeHTTP(rec, req)
+			api.NewHandler(slog.New(slog.DiscardHandler), adminToken, tc.issuer(t)).
+				ServeHTTP(rec, req)
 
-			var problem api.Problem
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
 			assert.Equal(t, tc.expectedStatus, rec.Code)
-			assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
-			assert.Equal(t, tc.expectedCode, problem.Code)
-			assert.Equal(t, tc.expectedStatus, int(problem.Status))
+			assert.Equal(t, tc.expectedContentType, rec.Header().Get("Content-Type"))
+			assert.JSONEq(t, tc.expectedBody, rec.Body.String())
 		})
 	}
 }
