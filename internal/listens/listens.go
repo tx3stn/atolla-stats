@@ -121,13 +121,6 @@ type Artist struct {
 	ID   string
 }
 
-// Repository stores listens.
-type Repository interface {
-	// StoreListens stores the records in one transaction, skipping any that duplicate a
-	// stored listen.
-	StoreListens(ctx context.Context, userID, tokenID int64, records []Record) error
-}
-
 // Service validates and stores listens.
 type Service struct {
 	repo Repository
