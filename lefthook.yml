@@ -5,6 +5,9 @@ pre-push:
   fail_on_changes: always
   fail_on_changes_diff: true
   commands:
+    generate:mocks:
+      run: make generate-mocks
+
     generate:openapi:
       run: make generate-openapi
       

@@ -1,0 +1,147 @@
+package tokens_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tx3stn/atolla-stats/internal/tokens"
+	"github.com/tx3stn/atolla-stats/internal/tokens/tokenstest"
+)
+
+var errStore = errors.New("store failed")
+
+func TestServiceIssue(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		username            string
+		deviceName          string
+		repo                func(t *testing.T) *tokenstest.MockRepository
+		expected            tokens.Issued
+		expectedTokenLength int
+		expectedError       error
+	}{
+		"ReturnsIssuedWhenValid": {
+			username:   "test-user",
+			deviceName: "Test User's Phone",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				m := tokenstest.NewMockRepository(t)
+				m.EXPECT().
+					StoreToken(mock.Anything, "test-user", "Test User's Phone", mock.Anything).
+					Return(nil).
+					Once()
+
+				return m
+			},
+			expected: tokens.Issued{
+				Username:   "test-user",
+				DeviceName: "Test User's Phone",
+			},
+			expectedTokenLength: 64,
+		},
+		"ReturnsLowercaseUsernameWhenUsernameHasCapitals": {
+			username:   "Test-User",
+			deviceName: "test-device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				m := tokenstest.NewMockRepository(t)
+				m.EXPECT().
+					StoreToken(mock.Anything, "test-user", "test-device", mock.Anything).
+					Return(nil).
+					Once()
+
+				return m
+			},
+			expected:            tokens.Issued{Username: "test-user", DeviceName: "test-device"},
+			expectedTokenLength: 64,
+		},
+		"ReturnsErrorWhenUsernameEmpty": {
+			username:   "",
+			deviceName: "test-device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrInvalidUsername,
+		},
+		"ReturnsErrorWhenUsernameHasSpace": {
+			username:   "test user",
+			deviceName: "test-device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrInvalidUsername,
+		},
+		"ReturnsErrorWhenUsernameTooLong": {
+			username:   strings.Repeat("a", 65),
+			deviceName: "test-device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrInvalidUsername,
+		},
+		"ReturnsErrorWhenDeviceNameHasSlash": {
+			username:   "test-user",
+			deviceName: "test/device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrInvalidDeviceName,
+		},
+		"ReturnsErrorWhenDeviceNameTooLong": {
+			username:   "test-user",
+			deviceName: strings.Repeat("a", 65),
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				return tokenstest.NewMockRepository(t)
+			},
+			expectedError: tokens.ErrInvalidDeviceName,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			username:   "test-user",
+			deviceName: "test-device",
+			repo: func(t *testing.T) *tokenstest.MockRepository {
+				t.Helper()
+
+				m := tokenstest.NewMockRepository(t)
+				m.EXPECT().
+					StoreToken(mock.Anything, "test-user", "test-device", mock.Anything).
+					Return(errStore).
+					Once()
+
+				return m
+			},
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			actual, err := tokens.NewService(tc.repo(t)).
+				Issue(t.Context(), tc.username, tc.deviceName)
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Len(t, actual.Token, tc.expectedTokenLength)
+
+			actual.Token = ""
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}

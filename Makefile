@@ -13,6 +13,14 @@ build:
 	@go mod tidy
 	$(goreleaser) build --snapshot --single-target --clean --output .
 
+.PHONY: generate-mocks
+generate-mocks:
+	@if command -v mockery >/dev/null 2>&1; then \
+		mockery; \
+	else \
+		docker run --rm -v "${PWD}":/src -w /src vektra/mockery:3; \
+	fi
+
 .PHONY: generate-openapi
 generate-openapi:
 	go tool oapi-codegen -config oapi-codegen.yaml openapi.yaml

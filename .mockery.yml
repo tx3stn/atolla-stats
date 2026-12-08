@@ -1,0 +1,16 @@
+all: false
+dir: '{{.InterfaceDir}}/{{.SrcPackageName}}test'
+filename: 'mocks.go'
+force-file-write: true
+formatter: goimports
+log-level: info
+structname: '{{.Mock}}{{.InterfaceName}}'
+pkgname: '{{.SrcPackageName}}test'
+recursive: false
+require-template-schema-exists: true
+template: testify
+template-schema: '{{.Template}}.schema.json'
+packages:
+  github.com/tx3stn/atolla-stats/internal/tokens:
+    config:
+      all: true
