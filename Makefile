@@ -8,6 +8,8 @@ define goreleaser
 		goreleaser/goreleaser
 endef
 
+GO_TOOL := go tool -modfile=tools/go.mod
+
 .PHONY: build
 build:
 	@go mod tidy
@@ -23,11 +25,11 @@ generate-mocks:
 
 .PHONY: generate-openapi
 generate-openapi:
-	go tool oapi-codegen -config oapi-codegen.yaml openapi.yaml
+	$(GO_TOOL) oapi-codegen -config oapi-codegen.yaml openapi.yaml
 
 .PHONY: generate-sqlc
 generate-sqlc:
-	CGO_ENABLED=0 go tool sqlc generate
+	CGO_ENABLED=0 $(GO_TOOL) sqlc generate
 
 .PHONY: lint
 lint:
@@ -36,7 +38,7 @@ lint:
 
 .PHONY: lint-openapi
 lint-openapi:
-	go tool vacuum lint openapi.yaml --no-banner --all-results --details --hard-mode --silent
+	$(GO_TOOL) vacuum lint openapi.yaml --no-banner --all-results --details --hard-mode --silent
 
 .PHONY: lint-sql
 lint-sql:
@@ -45,8 +47,4 @@ lint-sql:
 
 .PHONY: test
 test:
-	@if command -v gotestsum >/dev/null 2>&1; then \
-		CGO_ENABLED=1 gotestsum --format-hide-empty-pkg --format pkgname-and-test-fails -- -race ./... -cover; \
-	else \
-		CGO_ENABLED=1 go test ./... -race -cover; \
-	fi
+	CGO_ENABLED=1 $(GO_TOOL) gotestsum --format-hide-empty-pkg --format pkgname-and-test-fails -- -race ./... -cover

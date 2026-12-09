@@ -10,14 +10,14 @@ pre-push:
 
     generate:openapi:
       glob:
-        - go.mod
+        - tools/go.mod
         - oapi-codegen.yaml
         - openapi.yaml
       run: make generate-openapi
 
     generate:sqlc:
       glob:
-        - go.mod
+        - tools/go.mod
         - sqlc.yaml
         - "*.sql"
       run: make generate-sqlc
