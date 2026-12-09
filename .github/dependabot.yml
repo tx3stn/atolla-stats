@@ -50,3 +50,10 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+  - package-ecosystem: "docker"
+    directory: "/"
+    rebase-strategy: "disabled"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7

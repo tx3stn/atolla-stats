@@ -1,0 +1,17 @@
+#:schema https://raw.githubusercontent.com/tx3stn/vrsn/refs/heads/main/.schema/vrsn.json
+verbose = false
+files = []
+
+[bump]
+commit = false
+commit-msg = ''
+git-tag = true
+tag-msg = 'release {{.Version}}'
+android-version-code = false
+
+[check]
+base-branch = 'main'
+
+[set]
+android-version-code = false
+
