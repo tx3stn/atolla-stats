@@ -20,7 +20,7 @@ func TestGetHealthz(t *testing.T) {
 	handler := api.NewHandler(
 		slog.New(slog.DiscardHandler),
 		adminToken,
-		apitest.NewMockTokenIssuer(t),
+		apitest.NewMockTokenManager(t),
 		apitest.NewMockTokenVerifier(t),
 		apitest.NewMockListenSubmitter(t),
 	)

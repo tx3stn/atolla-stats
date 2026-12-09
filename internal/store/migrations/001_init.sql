@@ -10,7 +10,8 @@ CREATE TABLE tokens (
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     device_name TEXT NOT NULL,
     hash BLOB NOT NULL UNIQUE,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
 ) STRICT;
 
 CREATE TABLE listens (

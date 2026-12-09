@@ -42,8 +42,8 @@ func TestEndpoints(t *testing.T) {
 	client := &http.Client{
 		Transport: &http.Transport{DisableKeepAlives: true},
 	}
-	baseURL := startService(t, client)
-	deviceToken := issueDeviceToken(t, baseURL, client)
+	baseURL := startService(t, client, "29100")
+	deviceToken := issueDeviceToken(t, baseURL, client, "test-device")
 
 	testCases := map[string]struct {
 		method              string
@@ -128,6 +128,33 @@ func TestEndpoints(t *testing.T) {
 			auth:                "Token " + adminToken,
 			body:                "{",
 			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
+		"TokensIDReturnsNotFoundWhenTokenUnknown": {
+			method:              http.MethodDelete,
+			path:                paths.tokens + "/999999",
+			auth:                "Token " + adminToken,
+			expectedStatus:      http.StatusNotFound,
+			expectedContentType: "application/problem+json",
+		},
+		"TokensIDReturnsInvalidTokenIDWhenIDNotInteger": {
+			method:              http.MethodDelete,
+			path:                paths.tokens + "/abc",
+			auth:                "Token " + adminToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
+		"TokensIDReturnsInvalidTokenWhenIDNotIntegerAndTokenMissing": {
+			method:              http.MethodDelete,
+			path:                paths.tokens + "/abc",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"TokensIDReturnsInvalidTokenWhenTokenWrong": {
+			method:              http.MethodDelete,
+			path:                paths.tokens + "/999999",
+			auth:                "Token wrong",
+			expectedStatus:      http.StatusUnauthorized,
 			expectedContentType: "application/problem+json",
 		},
 		"ListenbrainzValidateTokenReturnsValidWhenTokenIssued": {
@@ -468,14 +495,145 @@ func TestEndpoints(t *testing.T) {
 	}
 }
 
-func issueDeviceToken(t *testing.T, baseURL string, client *http.Client) string {
+// TestTokensLifecycle has its own service because GET /tokens lists every token, including
+// the ones TestEndpoints issues in parallel.
+func TestTokensLifecycle(t *testing.T) {
+	t.Parallel()
+
+	client := &http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}
+	baseURL := startService(t, client, "29101")
+	revoked := issueDeviceToken(t, baseURL, client, "test-device")
+	kept := issueDeviceToken(t, baseURL, client, "other-device")
+
+	type listedToken struct {
+		TokenID    int64      `json:"tokenId"`
+		Username   string     `json:"username"`
+		DeviceName string     `json:"deviceName"`
+		CreatedAt  time.Time  `json:"createdAt"`
+		LastUsedAt *time.Time `json:"lastUsedAt"`
+	}
+
+	listTokens := func(t *testing.T) []listedToken {
+		t.Helper()
+
+		status, body := send(t, client, http.MethodGet, baseURL+paths.tokens, adminToken, "")
+		require.Equal(t, http.StatusOK, status)
+		assert.NotContains(t, body, revoked)
+		assert.NotContains(t, body, kept)
+		assert.NotContains(t, body, "hash")
+
+		var list struct {
+			Tokens []listedToken `json:"tokens"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &list))
+
+		return list.Tokens
+	}
+
+	validates := func(t *testing.T, token string) bool {
+		t.Helper()
+
+		status, body := send(
+			t,
+			client,
+			http.MethodGet,
+			baseURL+paths.listenbrainzValidateToken,
+			token,
+			"",
+		)
+		require.Equal(t, http.StatusOK, status)
+
+		var validated struct {
+			Valid bool `json:"valid"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &validated))
+
+		return validated.Valid
+	}
+
+	listed := listTokens(t)
+	require.Len(t, listed, 2)
+	assert.Equal(t, int64(1), listed[0].TokenID)
+	assert.Equal(t, "test-user", listed[0].Username)
+	assert.Equal(t, "test-device", listed[0].DeviceName)
+	assert.False(t, listed[0].CreatedAt.IsZero())
+	assert.Nil(t, listed[0].LastUsedAt)
+	assert.Equal(t, int64(2), listed[1].TokenID)
+	assert.Equal(t, "other-device", listed[1].DeviceName)
+	assert.Nil(t, listed[1].LastUsedAt)
+
+	assert.True(t, validates(t, revoked))
+
+	listed = listTokens(t)
+	require.Len(t, listed, 2)
+	assert.NotNil(t, listed[0].LastUsedAt)
+	assert.Nil(t, listed[1].LastUsedAt)
+
+	status, body := send(t, client, http.MethodDelete, baseURL+paths.tokens+"/1", adminToken, "")
+	assert.Equal(t, http.StatusNoContent, status)
+	assert.Empty(t, body)
+
+	status, _ = send(
+		t,
+		client,
+		http.MethodPost,
+		baseURL+paths.listenbrainzSubmitListens,
+		revoked,
+		`{
+			"listen_type": "single",
+			"payload": [
+				{
+					"listened_at": 1765195200,
+					"track_metadata": {
+						"artist_name": "Test Artist",
+						"track_name": "Test Track"
+					}
+				}
+			]
+		}`,
+	)
+	assert.Equal(t, http.StatusUnauthorized, status)
+	assert.False(t, validates(t, revoked))
+	assert.True(t, validates(t, kept))
+
+	status, _ = send(t, client, http.MethodDelete, baseURL+paths.tokens+"/1", adminToken, "")
+	assert.Equal(t, http.StatusNotFound, status)
+}
+
+// send makes a request with a `Token <token>` Authorization header and returns the status
+// and body.
+func send(
+	t *testing.T,
+	client *http.Client,
+	method, url, token, body string,
+) (int, string) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Token "+token)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+
+	defer func() { _ = resp.Body.Close() }()
+
+	respBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	return resp.StatusCode, string(respBody)
+}
+
+func issueDeviceToken(t *testing.T, baseURL string, client *http.Client, deviceName string) string {
 	t.Helper()
 
 	req, err := http.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
 		baseURL+paths.tokens,
-		strings.NewReader(`{"username":"test-user","deviceName":"test-device"}`),
+		strings.NewReader(`{"username":"test-user","deviceName":"`+deviceName+`"}`),
 	)
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Token "+adminToken)
@@ -495,10 +653,9 @@ func issueDeviceToken(t *testing.T, baseURL string, client *http.Client) string 
 	return issued.Token
 }
 
-func startService(t *testing.T, client *http.Client) string {
+func startService(t *testing.T, client *http.Client, port string) string {
 	t.Helper()
 
-	port := "29100"
 	env := map[string]string{
 		"ATOLLA_STATS_ADMIN_TOKEN": adminToken,
 		"ATOLLA_STATS_DB_PATH":     filepath.Join(t.TempDir(), "test.db"),

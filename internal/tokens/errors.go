@@ -13,6 +13,8 @@ const (
 	ErrMissingToken
 	// ErrUnknownToken is returned when no stored token has the token's hash.
 	ErrUnknownToken
+	// ErrTokenNotFound is returned when no stored token has the id.
+	ErrTokenNotFound
 )
 
 // Error is the error message string.
@@ -26,6 +28,8 @@ func (e Error) Error() string {
 		return "missing token"
 	case ErrUnknownToken:
 		return "unknown token"
+	case ErrTokenNotFound:
+		return "token not found"
 	default:
 		return "unknown error"
 	}

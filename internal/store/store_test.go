@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,6 +95,146 @@ func TestTokenForHash(t *testing.T) {
 			actual, err := s.TokenForHash(t.Context(), tc.hash)
 			require.ErrorIs(t, err, tc.expectedError)
 			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+func TestListTokens(t *testing.T) {
+	t.Parallel()
+
+	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+
+	empty, err := s.ListTokens(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+
+	before := time.Now().Truncate(time.Second)
+
+	require.NoError(t, s.StoreToken(t.Context(), "test-user", "test-device", []byte("hash-1")))
+	require.NoError(t, s.StoreToken(t.Context(), "test-user", "other-device", []byte("hash-2")))
+	require.NoError(t, s.TouchToken(t.Context(), 1))
+
+	after := time.Now()
+
+	actual, err := s.ListTokens(t.Context())
+	require.NoError(t, err)
+	require.Len(t, actual, 2)
+
+	assert.Equal(t, int64(1), actual[0].ID)
+	assert.Equal(t, "test-user", actual[0].Username)
+	assert.Equal(t, "test-device", actual[0].DeviceName)
+	assert.WithinRange(t, actual[0].CreatedAt, before, after)
+	assert.Equal(t, time.UTC, actual[0].CreatedAt.Location())
+	require.NotNil(t, actual[0].LastUsedAt)
+	assert.WithinRange(t, *actual[0].LastUsedAt, before, after)
+
+	assert.Equal(t, int64(2), actual[1].ID)
+	assert.Equal(t, "other-device", actual[1].DeviceName)
+	assert.Nil(t, actual[1].LastUsedAt)
+}
+
+func TestTouchToken(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		tokenID         int64
+		expectedTouched bool
+	}{
+		"SetsLastUsedAtWhenTokenStored": {
+			tokenID:         1,
+			expectedTouched: true,
+		},
+		"IgnoresUnknownToken": {
+			tokenID: 2,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = s.Close() })
+
+			require.NoError(
+				t,
+				s.StoreToken(t.Context(), "test-user", "test-device", []byte("hash-1")),
+			)
+			require.NoError(t, s.TouchToken(t.Context(), tc.tokenID))
+
+			actual, err := s.ListTokens(t.Context())
+			require.NoError(t, err)
+			require.Len(t, actual, 1)
+			assert.Equal(t, tc.expectedTouched, actual[0].LastUsedAt != nil)
+		})
+	}
+}
+
+func TestDeleteToken(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		tokenID               int64
+		expectedError         error
+		expectedTokenIDs      []int64
+		expectedListenTokenID sql.NullInt64
+	}{
+		"DeletesTokenAndKeepsItsListens": {
+			tokenID:          1,
+			expectedTokenIDs: []int64{2},
+		},
+		"ReturnsErrorWhenTokenUnknown": {
+			tokenID:               3,
+			expectedError:         tokens.ErrTokenNotFound,
+			expectedTokenIDs:      []int64{1, 2},
+			expectedListenTokenID: sql.NullInt64{Int64: 1, Valid: true},
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "test.db")
+
+			s, err := store.Open(t.Context(), path)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = s.Close() })
+
+			require.NoError(
+				t,
+				s.StoreToken(t.Context(), "test-user", "test-device", []byte("hash-1")),
+			)
+			require.NoError(
+				t,
+				s.StoreToken(t.Context(), "test-user", "other-device", []byte("hash-2")),
+			)
+			require.NoError(t, s.StoreListens(t.Context(), 1, 1, []listens.Record{{
+				ListenedAt: 1765195200,
+				ArtistName: "Test Artist",
+				TrackName:  "Test Track",
+				DedupeKey:  "name:test artist␟test track",
+			}}))
+
+			err = s.DeleteToken(t.Context(), tc.tokenID)
+			require.ErrorIs(t, err, tc.expectedError)
+
+			remaining, err := s.ListTokens(t.Context())
+			require.NoError(t, err)
+
+			remainingIDs := make([]int64, 0, len(remaining))
+			for _, token := range remaining {
+				remainingIDs = append(remainingIDs, token.ID)
+			}
+
+			assert.Equal(t, tc.expectedTokenIDs, remainingIDs)
+
+			stored := readListens(t, path)
+			require.Len(t, stored, 1)
+			assert.Equal(t, tc.expectedListenTokenID, stored[0].tokenID)
 		})
 	}
 }

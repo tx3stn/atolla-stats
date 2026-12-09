@@ -20,6 +20,25 @@ FROM tokens
 INNER JOIN users ON tokens.user_id = users.id
 WHERE tokens.hash = ?;
 
+-- name: ListTokens :many
+SELECT
+    tokens.id,
+    users.username,
+    tokens.device_name,
+    tokens.created_at,
+    tokens.last_used_at
+FROM tokens
+INNER JOIN users ON tokens.user_id = users.id
+ORDER BY tokens.id;
+
+-- name: DeleteToken :execrows
+DELETE FROM tokens
+WHERE id = ?;
+
+-- name: TouchToken :exec
+UPDATE tokens SET last_used_at = ?
+WHERE id = ?;
+
 -- name: CreateListen :one
 INSERT INTO
     listens (

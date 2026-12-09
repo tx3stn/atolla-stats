@@ -67,6 +67,30 @@ paths:
                 $ref: '#/components/schemas/Health'
 
   /tokens:
+    get:
+      operationId: getTokens
+      tags:
+        - tokens
+      summary: List device tokens
+      description: Lists every device token, oldest first. The tokens themselves are never returned.
+      x-lint-ignore:
+        - owasp-define-error-validation
+      responses:
+        '200':
+          description: Every device token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenList'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '500':
+          description: The server failed to list the tokens.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
     post:
       operationId: postTokens
       tags:
@@ -96,13 +120,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '401':
-          description: The admin token is missing or wrong.
+          $ref: '#/components/responses/AdminUnauthorized'
+        '500':
+          description: The server failed to issue the token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /tokens/{id}:
+    delete:
+      operationId: deleteToken
+      tags:
+        - tokens
+      summary: Revoke a device token
+      description: |
+        The device's listens are kept, and the user's other tokens keep working.
+      x-lint-ignore:
+        - owasp-no-numeric-ids
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The `tokenId` from `GET /tokens`.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9223372036854775807
+            examples:
+              - 1
+      responses:
+        '204':
+          description: The token was revoked.
+        '400':
+          description: The id isn't an integer.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          description: No token has this id.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '500':
-          description: The server failed to issue the token.
+          description: The server failed to revoke the token.
           content:
             application/problem+json:
               schema:
@@ -204,6 +270,14 @@ components:
       name: Authorization
       description: A device token from `POST /tokens`, sent as `Token <token>`.
 
+  responses:
+    AdminUnauthorized:
+      description: The admin token is missing or wrong.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
   schemas:
     Health:
       type: object
@@ -274,6 +348,75 @@ components:
           description: Send it as `Token <token>`.
           examples:
             - 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+
+    TokenList:
+      type: object
+      description: Every device token, oldest first.
+      required:
+        - tokens
+      additionalProperties: false
+      examples:
+        - tokens:
+            - tokenId: 1
+              username: test-user
+              deviceName: Pixel 8
+              createdAt: '2026-12-09T08:39:27Z'
+              lastUsedAt: '2026-12-09T09:12:03Z'
+      properties:
+        tokens:
+          type: array
+          items:
+            $ref: '#/components/schemas/Token'
+
+    Token:
+      type: object
+      description: A device token's details. The token itself is never returned.
+      required:
+        - tokenId
+        - username
+        - deviceName
+        - createdAt
+        - lastUsedAt
+      additionalProperties: false
+      examples:
+        - tokenId: 1
+          username: test-user
+          deviceName: Pixel 8
+          createdAt: '2026-12-09T08:39:27Z'
+          lastUsedAt: null
+      properties:
+        tokenId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Pass it to `DELETE /tokens/{id}` to revoke the token.
+          examples:
+            - 1
+        username:
+          type: string
+          pattern: '^[a-z0-9._-]{1,64}$'
+          examples:
+            - test-user
+        deviceName:
+          type: string
+          pattern: "^[A-Za-z0-9._' -]{1,64}$"
+          examples:
+            - Pixel 8
+        createdAt:
+          type: string
+          format: date-time
+          description: When the token was issued.
+          examples:
+            - '2026-12-09T08:39:27Z'
+        lastUsedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: When a device last used the token. Null until its first use.
+          examples:
+            - '2026-12-09T09:12:03Z'
 
     ValidateTokenResponse:
       type: object
@@ -715,9 +858,11 @@ components:
             - internal
             - invalid_device_name
             - invalid_token
+            - invalid_token_id
             - invalid_username
             - malformed_body
             - not_implemented
+            - token_not_found
           examples:
             - invalid_token
         status:

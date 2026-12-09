@@ -39,3 +39,48 @@ func (h handler) PostTokens(
 		Token:      issued.Token,
 	}, nil
 }
+
+// GetTokens handles GET /tokens.
+func (h handler) GetTokens(
+	ctx context.Context,
+	_ GetTokensRequestObject,
+) (GetTokensResponseObject, error) {
+	list, err := h.tokens.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing tokens: %w", err)
+	}
+
+	response := GetTokens200JSONResponse{Tokens: make([]Token, 0, len(list))}
+	for _, token := range list {
+		response.Tokens = append(response.Tokens, Token{
+			TokenId:    token.ID,
+			Username:   token.Username,
+			DeviceName: token.DeviceName,
+			CreatedAt:  token.CreatedAt,
+			LastUsedAt: token.LastUsedAt,
+		})
+	}
+
+	return response, nil
+}
+
+// DeleteToken handles DELETE /tokens/{id}.
+func (h handler) DeleteToken(
+	ctx context.Context,
+	request DeleteTokenRequestObject,
+) (DeleteTokenResponseObject, error) {
+	err := h.tokens.Revoke(ctx, request.Id)
+
+	switch {
+	case errors.Is(err, tokens.ErrTokenNotFound):
+		return DeleteToken404ApplicationProblemPlusJSONResponse{
+			Code:   ProblemCodeTokenNotFound,
+			Status: http.StatusNotFound,
+			Title:  "token not found",
+		}, nil
+	case err != nil:
+		return nil, fmt.Errorf("revoking token: %w", err)
+	}
+
+	return DeleteToken204Response{}, nil
+}

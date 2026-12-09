@@ -47,6 +47,125 @@ func (_m *MockRepository) EXPECT() *MockRepository_Expecter {
 	return &MockRepository_Expecter{mock: &_m.Mock}
 }
 
+// DeleteToken provides a mock function for the type MockRepository
+func (_mock *MockRepository) DeleteToken(ctx context.Context, tokenID int64) error {
+	ret := _mock.Called(ctx, tokenID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteToken")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) error); ok {
+		r0 = returnFunc(ctx, tokenID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockRepository_DeleteToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteToken'
+type MockRepository_DeleteToken_Call struct {
+	*mock.Call
+}
+
+// DeleteToken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tokenID int64
+func (_e *MockRepository_Expecter) DeleteToken(ctx any, tokenID any) *MockRepository_DeleteToken_Call {
+	return &MockRepository_DeleteToken_Call{Call: _e.mock.On("DeleteToken", ctx, tokenID)}
+}
+
+func (_c *MockRepository_DeleteToken_Call) Run(run func(ctx context.Context, tokenID int64)) *MockRepository_DeleteToken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_DeleteToken_Call) Return(err error) *MockRepository_DeleteToken_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockRepository_DeleteToken_Call) RunAndReturn(run func(ctx context.Context, tokenID int64) error) *MockRepository_DeleteToken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListTokens provides a mock function for the type MockRepository
+func (_mock *MockRepository) ListTokens(ctx context.Context) ([]tokens.Token, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListTokens")
+	}
+
+	var r0 []tokens.Token
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]tokens.Token, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []tokens.Token); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]tokens.Token)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepository_ListTokens_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTokens'
+type MockRepository_ListTokens_Call struct {
+	*mock.Call
+}
+
+// ListTokens is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockRepository_Expecter) ListTokens(ctx any) *MockRepository_ListTokens_Call {
+	return &MockRepository_ListTokens_Call{Call: _e.mock.On("ListTokens", ctx)}
+}
+
+func (_c *MockRepository_ListTokens_Call) Run(run func(ctx context.Context)) *MockRepository_ListTokens_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_ListTokens_Call) Return(tokens1 []tokens.Token, err error) *MockRepository_ListTokens_Call {
+	_c.Call.Return(tokens1, err)
+	return _c
+}
+
+func (_c *MockRepository_ListTokens_Call) RunAndReturn(run func(ctx context.Context) ([]tokens.Token, error)) *MockRepository_ListTokens_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // StoreToken provides a mock function for the type MockRepository
 func (_mock *MockRepository) StoreToken(ctx context.Context, username string, deviceName string, hash []byte) error {
 	ret := _mock.Called(ctx, username, deviceName, hash)
@@ -178,6 +297,63 @@ func (_c *MockRepository_TokenForHash_Call) Return(verified tokens.Verified, err
 }
 
 func (_c *MockRepository_TokenForHash_Call) RunAndReturn(run func(ctx context.Context, hash []byte) (tokens.Verified, error)) *MockRepository_TokenForHash_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TouchToken provides a mock function for the type MockRepository
+func (_mock *MockRepository) TouchToken(ctx context.Context, tokenID int64) error {
+	ret := _mock.Called(ctx, tokenID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TouchToken")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) error); ok {
+		r0 = returnFunc(ctx, tokenID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockRepository_TouchToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TouchToken'
+type MockRepository_TouchToken_Call struct {
+	*mock.Call
+}
+
+// TouchToken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tokenID int64
+func (_e *MockRepository_Expecter) TouchToken(ctx any, tokenID any) *MockRepository_TouchToken_Call {
+	return &MockRepository_TouchToken_Call{Call: _e.mock.On("TouchToken", ctx, tokenID)}
+}
+
+func (_c *MockRepository_TouchToken_Call) Run(run func(ctx context.Context, tokenID int64)) *MockRepository_TouchToken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_TouchToken_Call) Return(err error) *MockRepository_TouchToken_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockRepository_TouchToken_Call) RunAndReturn(run func(ctx context.Context, tokenID int64) error) *MockRepository_TouchToken_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -12,14 +12,18 @@ import (
 	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
-// TokenIssuer issues device tokens.
-type TokenIssuer interface {
+// TokenManager issues, lists and revokes device tokens.
+type TokenManager interface {
 	Issue(ctx context.Context, username, deviceName string) (tokens.Issued, error)
+	List(ctx context.Context) ([]tokens.Token, error)
+	Revoke(ctx context.Context, tokenID int64) error
 }
 
-// TokenVerifier returns the stored token and the user a device token was issued to.
+// TokenVerifier returns the stored token and the user a device token was issued to, and
+// records the token's use.
 type TokenVerifier interface {
 	Verify(ctx context.Context, token string) (tokens.Verified, error)
+	TouchToken(ctx context.Context, tokenID int64) error
 }
 
 // ListenSubmitter validates and stores listens.
@@ -35,7 +39,7 @@ type ListenSubmitter interface {
 
 // handler implements every operation in openapi.yaml.
 type handler struct {
-	tokens  TokenIssuer
+	tokens  TokenManager
 	listens ListenSubmitter
 }
 
@@ -43,12 +47,12 @@ type handler struct {
 func NewHandler(
 	logger *slog.Logger,
 	adminToken string,
-	issuer TokenIssuer,
+	manager TokenManager,
 	verifier TokenVerifier,
 	submitter ListenSubmitter,
 ) http.Handler {
 	strictHandler := NewStrictHandlerWithOptions(
-		handler{tokens: issuer, listens: submitter},
+		handler{tokens: manager, listens: submitter},
 		nil,
 		StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -114,8 +118,9 @@ func NewHandler(
 	return HandlerWithOptions(strictHandler, StdHTTPServerOptions{
 		Middlewares: []MiddlewareFunc{
 			requireAdminToken(adminToken),
-			deviceToken(verifier),
+			deviceToken(verifier, logger),
 			limitBody,
 		},
+		ErrorHandlerFunc: invalidParameter(adminToken),
 	})
 }

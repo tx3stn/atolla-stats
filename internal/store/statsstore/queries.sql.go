@@ -164,6 +164,19 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	return err
 }
 
+const deleteToken = `-- name: DeleteToken :execrows
+DELETE FROM tokens
+WHERE id = ?
+`
+
+func (q *Queries) DeleteToken(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getTokenByHash = `-- name: GetTokenByHash :one
 SELECT
     tokens.id AS token_id,
@@ -197,4 +210,68 @@ func (q *Queries) GetUserID(ctx context.Context, username string) (int64, error)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listTokens = `-- name: ListTokens :many
+SELECT
+    tokens.id,
+    users.username,
+    tokens.device_name,
+    tokens.created_at,
+    tokens.last_used_at
+FROM tokens
+INNER JOIN users ON tokens.user_id = users.id
+ORDER BY tokens.id
+`
+
+type ListTokensRow struct {
+	ID         int64
+	Username   string
+	DeviceName string
+	CreatedAt  int64
+	LastUsedAt sql.NullInt64
+}
+
+func (q *Queries) ListTokens(ctx context.Context) ([]ListTokensRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTokensRow
+	for rows.Next() {
+		var i ListTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.DeviceName,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const touchToken = `-- name: TouchToken :exec
+UPDATE tokens SET last_used_at = ?
+WHERE id = ?
+`
+
+type TouchTokenParams struct {
+	LastUsedAt sql.NullInt64
+	ID         int64
+}
+
+func (q *Queries) TouchToken(ctx context.Context, arg TouchTokenParams) error {
+	_, err := q.db.ExecContext(ctx, touchToken, arg.LastUsedAt, arg.ID)
+	return err
 }

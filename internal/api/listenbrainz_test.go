@@ -22,6 +22,7 @@ import (
 
 var (
 	errVerify = errors.New("verify failed")
+	errTouch  = errors.New("touch failed")
 	errSubmit = errors.New("submit failed")
 )
 
@@ -42,8 +43,9 @@ func TestGetValidateToken(t *testing.T) {
 				m := apitest.NewMockTokenVerifier(t)
 				m.EXPECT().
 					Verify(mock.Anything, "test-token").
-					Return(tokens.Verified{Username: "test-user"}, nil).
+					Return(tokens.Verified{TokenID: 2, Username: "test-user"}, nil).
 					Once()
+				m.EXPECT().TouchToken(mock.Anything, int64(2)).Return(nil).Once()
 
 				return m
 			},
@@ -59,8 +61,9 @@ func TestGetValidateToken(t *testing.T) {
 				m := apitest.NewMockTokenVerifier(t)
 				m.EXPECT().
 					Verify(mock.Anything, "test-token").
-					Return(tokens.Verified{Username: "test-user"}, nil).
+					Return(tokens.Verified{TokenID: 2, Username: "test-user"}, nil).
 					Once()
+				m.EXPECT().TouchToken(mock.Anything, int64(2)).Return(nil).Once()
 
 				return m
 			},
@@ -156,7 +159,7 @@ func TestGetValidateToken(t *testing.T) {
 			api.NewHandler(
 				slog.New(slog.DiscardHandler),
 				adminToken,
-				apitest.NewMockTokenIssuer(t),
+				apitest.NewMockTokenManager(t),
 				tc.verifier(t),
 				apitest.NewMockListenSubmitter(t),
 			).ServeHTTP(rec, req)
@@ -166,6 +169,52 @@ func TestGetValidateToken(t *testing.T) {
 			assert.JSONEq(t, tc.expectedBody, rec.Body.String())
 		})
 	}
+}
+
+func TestGetValidateTokenLogsWarningWhenTouchFails(t *testing.T) {
+	t.Parallel()
+
+	verifier := apitest.NewMockTokenVerifier(t)
+	verifier.EXPECT().
+		Verify(mock.Anything, "test-token").
+		Return(tokens.Verified{TokenID: 2, Username: "test-user"}, nil).
+		Once()
+	verifier.EXPECT().TouchToken(mock.Anything, int64(2)).Return(errTouch).Once()
+
+	var logs bytes.Buffer
+
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/listenbrainz/1/validate-token",
+		nil,
+	)
+	req.Header.Set("Authorization", "Token test-token")
+
+	rec := httptest.NewRecorder()
+
+	api.NewHandler(
+		slog.New(slog.NewJSONHandler(&logs, nil)),
+		adminToken,
+		apitest.NewMockTokenManager(t),
+		verifier,
+		apitest.NewMockListenSubmitter(t),
+	).ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(
+		t,
+		`{"code":200,"message":"Token valid.","valid":true,"user_name":"test-user"}`,
+		rec.Body.String(),
+	)
+
+	var logged map[string]any
+	require.NoError(t, json.Unmarshal(logs.Bytes(), &logged))
+	assert.Equal(t, "WARN", logged["level"])
+	assert.Equal(t, "recording token use", logged["msg"])
+	assert.InDelta(t, 2, logged["token_id"], 0)
+	assert.Equal(t, "touch failed", logged["error"])
+	assert.NotContains(t, logs.String(), "test-token")
 }
 
 //nolint:maintidx
@@ -208,6 +257,10 @@ func TestPostSubmitListens(t *testing.T) {
 
 			m := apitest.NewMockTokenVerifier(t)
 			m.EXPECT().Verify(mock.Anything, token).Return(result, err).Once()
+
+			if err == nil {
+				m.EXPECT().TouchToken(mock.Anything, result.TokenID).Return(nil).Once()
+			}
 
 			return m
 		}
@@ -510,7 +563,7 @@ func TestPostSubmitListens(t *testing.T) {
 			api.NewHandler(
 				slog.New(slog.DiscardHandler),
 				adminToken,
-				apitest.NewMockTokenIssuer(t),
+				apitest.NewMockTokenManager(t),
 				tc.verifier(t),
 				tc.submitter(t, int64(len(tc.body))),
 			).ServeHTTP(rec, req)

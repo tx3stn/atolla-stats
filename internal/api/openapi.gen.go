@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/oapi-codegen/runtime"
 )
@@ -58,9 +59,11 @@ const (
 	ProblemCodeInternal          ProblemCode = "internal"
 	ProblemCodeInvalidDeviceName ProblemCode = "invalid_device_name"
 	ProblemCodeInvalidToken      ProblemCode = "invalid_token"
+	ProblemCodeInvalidTokenId    ProblemCode = "invalid_token_id"
 	ProblemCodeInvalidUsername   ProblemCode = "invalid_username"
 	ProblemCodeMalformedBody     ProblemCode = "malformed_body"
 	ProblemCodeNotImplemented    ProblemCode = "not_implemented"
+	ProblemCodeTokenNotFound     ProblemCode = "token_not_found"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -72,11 +75,15 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeInvalidToken:
 		return true
+	case ProblemCodeInvalidTokenId:
+		return true
 	case ProblemCodeInvalidUsername:
 		return true
 	case ProblemCodeMalformedBody:
 		return true
 	case ProblemCodeNotImplemented:
+		return true
+	case ProblemCodeTokenNotFound:
 		return true
 	default:
 		return false
@@ -368,6 +375,39 @@ type SubmitListensResponse struct {
 // SubmitListensResponseStatus Examples: ok
 type SubmitListensResponseStatus string
 
+// Token A device token's details. The token itself is never returned.
+//
+// Examples: {"createdAt":"2026-12-09T08:39:27Z","deviceName":"Pixel 8","lastUsedAt":null,"tokenId":1,"username":"test-user"}
+type Token struct {
+	// CreatedAt When the token was issued.
+	//
+	// Examples: 2026-12-09T08:39:27Z
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DeviceName Examples: Pixel 8
+	DeviceName string `json:"deviceName"`
+
+	// LastUsedAt When a device last used the token. Null until its first use.
+	//
+	// Examples: 2026-12-09T09:12:03Z
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+
+	// TokenId Pass it to `DELETE /tokens/{id}` to revoke the token.
+	//
+	// Examples: 1
+	TokenId int64 `json:"tokenId"`
+
+	// Username Examples: test-user
+	Username string `json:"username"`
+}
+
+// TokenList Every device token, oldest first.
+//
+// Examples: {"tokens":[{"createdAt":"2026-12-09T08:39:27Z","deviceName":"Pixel 8","lastUsedAt":"2026-12-09T09:12:03Z","tokenId":1,"username":"test-user"}]}
+type TokenList struct {
+	Tokens []Token `json:"tokens"`
+}
+
 // TokenRequest A request for a device token.
 //
 // Examples: {"deviceName":"Pixel 8","username":"test-user"}
@@ -455,6 +495,11 @@ type ValidateTokenResponseCode int32
 
 // ValidateTokenResponseMessage Examples: Token valid.
 type ValidateTokenResponseMessage string
+
+// AdminUnauthorized RFC 9457 problem details, served as `application/problem+json`.
+//
+// Examples: {"code":"invalid_token","status":401,"title":"invalid token"}
+type AdminUnauthorized = Problem
 
 // adminTokenContextKey is the context key for adminToken security scheme
 type adminTokenContextKey string
@@ -1022,9 +1067,15 @@ type ServerInterface interface {
 	// GetValidateToken Check a device token
 	// (GET /listenbrainz/1/validate-token)
 	GetValidateToken(w http.ResponseWriter, r *http.Request)
+	// GetTokens List device tokens
+	// (GET /tokens)
+	GetTokens(w http.ResponseWriter, r *http.Request)
 	// PostTokens Issue a device token
 	// (POST /tokens)
 	PostTokens(w http.ResponseWriter, r *http.Request)
+	// DeleteToken Revoke a device token
+	// (DELETE /tokens/{id})
+	DeleteToken(w http.ResponseWriter, r *http.Request, id int64)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1090,6 +1141,26 @@ func (siw *ServerInterfaceWrapper) GetValidateToken(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetTokens operation middleware
+func (siw *ServerInterfaceWrapper) GetTokens(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AdminTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostTokens operation middleware
 func (siw *ServerInterfaceWrapper) PostTokens(w http.ResponseWriter, r *http.Request) {
 
@@ -1101,6 +1172,38 @@ func (siw *ServerInterfaceWrapper) PostTokens(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostTokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteToken operation middleware
+func (siw *ServerInterfaceWrapper) DeleteToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AdminTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteToken(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1231,12 +1334,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tokens", wrapper.GetTokens)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tokens", wrapper.PostTokens)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/tokens/{id}", wrapper.DeleteToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/listenbrainz/1/validate-token", wrapper.GetValidateToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/listenbrainz/1/submit-listens", wrapper.PostSubmitListens)
 
 	return m
 }
+
+type AdminUnauthorizedApplicationProblemPlusJSONResponse Problem
 
 type GetHealthzRequestObject struct {
 }
@@ -1372,6 +1479,57 @@ func (response GetValidateToken500JSONResponse) VisitGetValidateTokenResponse(w 
 	return err
 }
 
+type GetTokensRequestObject struct {
+}
+
+type GetTokensResponseObject interface {
+	VisitGetTokensResponse(w http.ResponseWriter) error
+}
+
+type GetTokens200JSONResponse TokenList
+
+func (response GetTokens200JSONResponse) VisitGetTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTokens401ApplicationProblemPlusJSONResponse struct {
+	AdminUnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetTokens401ApplicationProblemPlusJSONResponse) VisitGetTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.AdminUnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTokens500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTokens500ApplicationProblemPlusJSONResponse) VisitGetTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostTokensRequestObject struct {
 	Body *PostTokensJSONRequestBody
 }
@@ -1408,12 +1566,14 @@ func (response PostTokens400ApplicationProblemPlusJSONResponse) VisitPostTokensR
 	return err
 }
 
-type PostTokens401ApplicationProblemPlusJSONResponse Problem
+type PostTokens401ApplicationProblemPlusJSONResponse struct {
+	AdminUnauthorizedApplicationProblemPlusJSONResponse
+}
 
 func (response PostTokens401ApplicationProblemPlusJSONResponse) VisitPostTokensResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response.AdminUnauthorizedApplicationProblemPlusJSONResponse); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
@@ -1436,6 +1596,80 @@ func (response PostTokens500ApplicationProblemPlusJSONResponse) VisitPostTokensR
 	return err
 }
 
+type DeleteTokenRequestObject struct {
+	Id int64 `json:"id"`
+}
+
+type DeleteTokenResponseObject interface {
+	VisitDeleteTokenResponse(w http.ResponseWriter) error
+}
+
+type DeleteToken204Response struct {
+}
+
+func (response DeleteToken204Response) VisitDeleteTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteToken400ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteToken400ApplicationProblemPlusJSONResponse) VisitDeleteTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteToken401ApplicationProblemPlusJSONResponse struct {
+	AdminUnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteToken401ApplicationProblemPlusJSONResponse) VisitDeleteTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.AdminUnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteToken404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteToken404ApplicationProblemPlusJSONResponse) VisitDeleteTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteToken500ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteToken500ApplicationProblemPlusJSONResponse) VisitDeleteTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealthz Check the server is running
@@ -1447,9 +1681,15 @@ type StrictServerInterface interface {
 	// GetValidateToken Check a device token
 	// (GET /listenbrainz/1/validate-token)
 	GetValidateToken(ctx context.Context, request GetValidateTokenRequestObject) (GetValidateTokenResponseObject, error)
+	// GetTokens List device tokens
+	// (GET /tokens)
+	GetTokens(ctx context.Context, request GetTokensRequestObject) (GetTokensResponseObject, error)
 	// PostTokens Issue a device token
 	// (POST /tokens)
 	PostTokens(ctx context.Context, request PostTokensRequestObject) (PostTokensResponseObject, error)
+	// DeleteToken Revoke a device token
+	// (DELETE /tokens/{id})
+	DeleteToken(ctx context.Context, request DeleteTokenRequestObject) (DeleteTokenResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1573,6 +1813,30 @@ func (sh *strictHandler) GetValidateToken(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetTokens operation middleware
+func (sh *strictHandler) GetTokens(w http.ResponseWriter, r *http.Request) {
+	var request GetTokensRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTokens(ctx, request.(GetTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTokensResponseObject); ok {
+		if err := validResponse.VisitGetTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostTokens operation middleware
 func (sh *strictHandler) PostTokens(w http.ResponseWriter, r *http.Request) {
 	var request PostTokensRequestObject
@@ -1597,6 +1861,32 @@ func (sh *strictHandler) PostTokens(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostTokensResponseObject); ok {
 		if err := validResponse.VisitPostTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteToken operation middleware
+func (sh *strictHandler) DeleteToken(w http.ResponseWriter, r *http.Request, id int64) {
+	var request DeleteTokenRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteToken(ctx, request.(DeleteTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTokenResponseObject); ok {
+		if err := validResponse.VisitDeleteTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

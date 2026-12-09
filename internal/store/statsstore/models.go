@@ -50,6 +50,7 @@ type Token struct {
 	DeviceName string
 	Hash       []byte
 	CreatedAt  int64
+	LastUsedAt sql.NullInt64
 }
 
 type User struct {

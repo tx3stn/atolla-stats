@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -251,6 +252,104 @@ func TestServiceVerify(t *testing.T) {
 			actual, err := tokens.NewService(tc.repo(t)).Verify(t.Context(), tc.token)
 			require.ErrorIs(t, err, tc.expectedError)
 			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+func TestServiceList(t *testing.T) {
+	t.Parallel()
+
+	stored := []tokens.Token{{
+		ID:         1,
+		Username:   "test-user",
+		DeviceName: "test-device",
+		CreatedAt:  time.Date(2026, 12, 9, 8, 39, 27, 0, time.UTC),
+	}}
+
+	testCases := map[string]struct {
+		repoTokens    []tokens.Token
+		repoError     error
+		expected      []tokens.Token
+		expectedError error
+	}{
+		"ReturnsTokens": {
+			repoTokens: stored,
+			expected:   stored,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			repoError:     errStore,
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := tokenstest.NewMockRepository(t)
+			repo.EXPECT().ListTokens(mock.Anything).Return(tc.repoTokens, tc.repoError).Once()
+
+			actual, err := tokens.NewService(repo).List(t.Context())
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+func TestServiceRevoke(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		repoError     error
+		expectedError error
+	}{
+		"ReturnsNilWhenDeleted": {},
+		"ReturnsErrorWhenTokenNotFound": {
+			repoError:     tokens.ErrTokenNotFound,
+			expectedError: tokens.ErrTokenNotFound,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			repoError:     errStore,
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := tokenstest.NewMockRepository(t)
+			repo.EXPECT().DeleteToken(mock.Anything, int64(2)).Return(tc.repoError).Once()
+
+			err := tokens.NewService(repo).Revoke(t.Context(), 2)
+			require.ErrorIs(t, err, tc.expectedError)
+		})
+	}
+}
+
+func TestServiceTouchToken(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		repoError     error
+		expectedError error
+	}{
+		"ReturnsNilWhenTouched": {},
+		"ReturnsErrorWhenRepositoryFails": {
+			repoError:     errStore,
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := tokenstest.NewMockRepository(t)
+			repo.EXPECT().TouchToken(mock.Anything, int64(2)).Return(tc.repoError).Once()
+
+			err := tokens.NewService(repo).TouchToken(t.Context(), 2)
+			require.ErrorIs(t, err, tc.expectedError)
 		})
 	}
 }

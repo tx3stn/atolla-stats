@@ -128,6 +128,59 @@ func (s *Store) TokenForHash(ctx context.Context, hash []byte) (tokens.Verified,
 	return tokens.Verified{TokenID: row.TokenID, UserID: row.UserID, Username: row.Username}, nil
 }
 
+// ListTokens returns every token, ordered by id.
+func (s *Store) ListTokens(ctx context.Context) ([]tokens.Token, error) {
+	rows, err := s.queries.ListTokens(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing tokens: %w", err)
+	}
+
+	list := make([]tokens.Token, 0, len(rows))
+	for _, row := range rows {
+		token := tokens.Token{
+			ID:         row.ID,
+			Username:   row.Username,
+			DeviceName: row.DeviceName,
+			CreatedAt:  time.Unix(row.CreatedAt, 0).UTC(),
+		}
+
+		if row.LastUsedAt.Valid {
+			token.LastUsedAt = new(time.Unix(row.LastUsedAt.Int64, 0).UTC())
+		}
+
+		list = append(list, token)
+	}
+
+	return list, nil
+}
+
+// DeleteToken deletes the token, or returns tokens.ErrTokenNotFound if no token has that
+// id. Its listens are kept, with token_id set to NULL.
+func (s *Store) DeleteToken(ctx context.Context, tokenID int64) error {
+	deleted, err := s.queries.DeleteToken(ctx, tokenID)
+	if err != nil {
+		return fmt.Errorf("deleting token: %w", err)
+	}
+
+	if deleted == 0 {
+		return tokens.ErrTokenNotFound
+	}
+
+	return nil
+}
+
+// TouchToken sets the token's last used time to now. An id with no token is ignored.
+func (s *Store) TouchToken(ctx context.Context, tokenID int64) error {
+	if err := s.queries.TouchToken(ctx, statsstore.TouchTokenParams{
+		LastUsedAt: nullInt64(time.Now().Unix()),
+		ID:         tokenID,
+	}); err != nil {
+		return fmt.Errorf("touching token: %w", err)
+	}
+
+	return nil
+}
+
 // StoreListens stores the records in one transaction, skipping any that duplicate a stored
 // listen.
 func (s *Store) StoreListens(
