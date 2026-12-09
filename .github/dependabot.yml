@@ -1,0 +1,52 @@
+version: 2
+updates:
+  - package-ecosystem: "gomod"
+    directory: "/"
+    rebase-strategy: "disabled"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      go-dependencies:
+        patterns:
+          - "*"
+  # The tools are `// indirect` in tools/go.mod, so each one needs
+  # dependency-type all. Naming them leaves their own dependencies at the
+  # versions each tool asks for.
+  - package-ecosystem: "gomod"
+    directory: "/tools"
+    rebase-strategy: "disabled"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "github.com/daveshanley/vacuum"
+        dependency-type: "all"
+      - dependency-name: "github.com/evilmartians/lefthook/v2"
+        dependency-type: "all"
+      - dependency-name: "github.com/oapi-codegen/oapi-codegen/v2"
+        dependency-type: "all"
+      - dependency-name: "github.com/sqlc-dev/sqlc"
+        dependency-type: "all"
+      - dependency-name: "gotest.tools/gotestsum"
+        dependency-type: "all"
+    groups:
+      go-tools:
+        patterns:
+          - "*"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    rebase-strategy: "disabled"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
