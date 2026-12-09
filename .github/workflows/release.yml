@@ -47,10 +47,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: attest binaries
+        id: attest-binaries
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt
       - name: attest images
+        id: attest-images
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: dist/digests.txt
+      - name: add attestation links to release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: ${{ runner.temp }}/RELEASE_NOTES.md
+          BINARIES_URL: ${{ steps.attest-binaries.outputs.attestation-url }}
+          IMAGES_URL: ${{ steps.attest-images.outputs.attestation-url }}
+        run: |
+          printf '\n## attestations\n\n- binaries: %s\n- images: %s\n' "$BINARIES_URL" "$IMAGES_URL" >> "$NOTES"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
