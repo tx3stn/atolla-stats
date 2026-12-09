@@ -6,7 +6,6 @@ _listenbrainz compatible self hosted scrobble collector to power [atolla](https:
 
 * [Why?](#why)
 * [Running it](#running-it)
-* [Reverse proxy](#reverse-proxy)
 * [Devices and tokens](#devices-and-tokens)
 * [Backups](#backups)
 
@@ -71,10 +70,6 @@ expect with a listenbrainz scrobble service and even more (without breaking the 
 | `ATOLLA_STATS_DB_PATH` | `/data/atolla-stats.db` | |
 | `ATOLLA_STATS_PORT` | `9199` | |
 | `ATOLLA_STATS_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-
-## Reverse proxy
-
-Put it behind a reverse proxy that serves TLS, because tokens travel in a request header.
 
 ## Devices and tokens
 
