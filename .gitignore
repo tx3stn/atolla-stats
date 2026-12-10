@@ -1,3 +1,4 @@
 .DS_Store
 TODO*.plan.md
 /atolla-stats
+atolla-stats.db
