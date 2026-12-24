@@ -1,5 +1,5 @@
 {
-  "username": "test-user",
-  "deviceName": "test-device",
-  "token": "<token>"
+	"username": "test-user",
+	"deviceName": "test-device",
+	"token": "<token>"
 }
