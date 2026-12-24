@@ -264,6 +264,8 @@ func (s *Store) StoreListens(
 
 // TopTracks returns the user's tracks played from query.From up to query.To, ranked by
 // query.OrderBy. Only listens with media server ids are counted.
+//
+//nolint:dupl // sqlc generates separate types for each query
 func (s *Store) TopTracks(
 	ctx context.Context,
 	userID int64,
@@ -325,6 +327,71 @@ func toTrack(row statsstore.TopTracksByListenCountRow) stats.Track {
 	}
 
 	return track
+}
+
+// TopAlbums returns the user's albums played from query.From up to query.To, ranked by
+// query.OrderBy. Only listens with media server and album ids are counted.
+//
+//nolint:dupl // sqlc generates separate types for each query
+func (s *Store) TopAlbums(
+	ctx context.Context,
+	userID int64,
+	query stats.Query,
+) ([]stats.Album, error) {
+	params := statsstore.TopAlbumsByListenCountParams{
+		UserID:   userID,
+		FromUnix: query.From.Unix(),
+		ToUnix:   query.To.Unix(),
+		RowLimit: query.Limit,
+	}
+
+	switch query.OrderBy {
+	case stats.OrderByListenCount:
+		rows, err := s.queries.TopAlbumsByListenCount(ctx, params)
+		if err != nil {
+			return nil, fmt.Errorf("ranking albums by listen count: %w", err)
+		}
+
+		albums := make([]stats.Album, 0, len(rows))
+		for _, row := range rows {
+			albums = append(albums, toAlbum(row))
+		}
+
+		return albums, nil
+	case stats.OrderByListenedMs:
+		rows, err := s.queries.TopAlbumsByListenedMs(
+			ctx,
+			statsstore.TopAlbumsByListenedMsParams(params),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("ranking albums by listened ms: %w", err)
+		}
+
+		albums := make([]stats.Album, 0, len(rows))
+		for _, row := range rows {
+			albums = append(albums, toAlbum(statsstore.TopAlbumsByListenCountRow(row)))
+		}
+
+		return albums, nil
+	}
+
+	return nil, stats.ErrInvalidOrderBy
+}
+
+// toAlbum converts a row from either albums query. They select the same columns.
+func toAlbum(row statsstore.TopAlbumsByListenCountRow) stats.Album {
+	album := stats.Album{
+		MediaServerID: row.MediaServerID.String,
+		AlbumID:       row.MediaServerAlbumID.String,
+		ListenCount:   row.ListenCount,
+		ListenedMs:    row.ListenedMs,
+	}
+
+	if row.ReleaseName.Valid {
+		album.AlbumName = new(row.ReleaseName.String)
+	}
+
+	return album
 }
 
 // nullString stores an empty string, which means the key wasn't sent, as NULL.

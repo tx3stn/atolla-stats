@@ -22,6 +22,7 @@ type pathStrings struct {
 	tokens                    string
 	listenbrainzValidateToken string
 	listenbrainzSubmitListens string
+	statsAlbums               string
 	statsTracks               string
 }
 
@@ -34,6 +35,7 @@ var paths = pathStrings{
 	tokens:                    "/tokens",
 	listenbrainzValidateToken: "/listenbrainz/1/validate-token",
 	listenbrainzSubmitListens: "/listenbrainz/1/submit-listens",
+	statsAlbums:               "/stats/albums",
 	statsTracks:               "/stats/tracks",
 }
 
@@ -505,6 +507,29 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/problem+json",
 		},
+		"StatsAlbumsReturnsOKWhenNoListens": {
+			method: http.MethodGet,
+			path: paths.statsAlbums + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"StatsAlbumsReturnsInvalidTokenWhenTokenMissing": {
+			method: http.MethodGet,
+			path: paths.statsAlbums + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsAlbumsReturnsInvalidLimitWhenLimitNotInteger": {
+			method: http.MethodGet,
+			path: paths.statsAlbums + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=ten&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
 	}
 
 	for name, tc := range testCases {
@@ -658,9 +683,9 @@ func TestTokensLifecycle(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status)
 }
 
-// TestStatsTracks has its own service, so the listens TestEndpoints submits in parallel don't
-// change the ranking.
-func TestStatsTracks(t *testing.T) {
+// TestStats has its own service, so the listens TestEndpoints submits in parallel don't change
+// the rankings.
+func TestStats(t *testing.T) {
 	t.Parallel()
 
 	client := &http.Client{
@@ -688,7 +713,8 @@ func TestStatsTracks(t *testing.T) {
 							"duration_played_ms": 200000,
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
-							"media_server_item_id": "track-a"
+							"media_server_item_id": "track-a",
+							"media_server_album_id": "album-a"
 						}
 					}
 				},
@@ -702,7 +728,8 @@ func TestStatsTracks(t *testing.T) {
 							"duration_played_ms": 200000,
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
-							"media_server_item_id": "track-a"
+							"media_server_item_id": "track-a",
+							"media_server_album_id": "album-a"
 						}
 					}
 				},
@@ -715,7 +742,8 @@ func TestStatsTracks(t *testing.T) {
 							"duration_played_ms": 500000,
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
-							"media_server_item_id": "track-b"
+							"media_server_item_id": "track-b",
+							"media_server_album_id": "album-b"
 						}
 					}
 				},
@@ -724,6 +752,21 @@ func TestStatsTracks(t *testing.T) {
 					"track_metadata": {
 						"artist_name": "Test Artist",
 						"track_name": "Test Track"
+					}
+				},
+				{
+					"listened_at": 1762001200,
+					"track_metadata": {
+						"artist_name": "Test Artist",
+						"track_name": "Third Track",
+						"release_name": "Test Album",
+						"additional_info": {
+							"duration_played_ms": 50000,
+							"media_server": "jellyfin",
+							"media_server_id": "test-server",
+							"media_server_item_id": "track-c",
+							"media_server_album_id": "album-a"
+						}
 					}
 				}
 			]
@@ -749,18 +792,50 @@ func TestStatsTracks(t *testing.T) {
 		"listenCount": 1,
 		"listenedMs": 500000
 	}`
+	trackC := `{
+		"mediaServerId": "test-server",
+		"trackId": "track-c",
+		"trackName": "Third Track",
+		"artistName": "Test Artist",
+		"albumName": "Test Album",
+		"listenCount": 1,
+		"listenedMs": 50000
+	}`
+	albumA := `{
+		"mediaServerId": "test-server",
+		"albumId": "album-a",
+		"albumName": "Test Album",
+		"listenCount": 3,
+		"listenedMs": 450000
+	}`
+	albumB := `{
+		"mediaServerId": "test-server",
+		"albumId": "album-b",
+		"albumName": null,
+		"listenCount": 1,
+		"listenedMs": 500000
+	}`
+	window := "?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z&limit=10"
 
 	testCases := map[string]struct {
-		orderBy      string
+		path         string
 		expectedBody string
 	}{
-		"RanksByListenCount": {
-			orderBy:      "listenCount",
-			expectedBody: `{"tracks": [` + trackA + `,` + trackB + `]}`,
+		"StatsTracksRanksByListenCount": {
+			path:         paths.statsTracks + window + "&orderBy=listenCount",
+			expectedBody: `{"tracks": [` + trackA + `,` + trackB + `,` + trackC + `]}`,
 		},
-		"RanksByListenedMs": {
-			orderBy:      "listenedMs",
-			expectedBody: `{"tracks": [` + trackB + `,` + trackA + `]}`,
+		"StatsTracksRanksByListenedMs": {
+			path:         paths.statsTracks + window + "&orderBy=listenedMs",
+			expectedBody: `{"tracks": [` + trackB + `,` + trackA + `,` + trackC + `]}`,
+		},
+		"StatsAlbumsRanksByListenCount": {
+			path:         paths.statsAlbums + window + "&orderBy=listenCount",
+			expectedBody: `{"albums": [` + albumA + `,` + albumB + `]}`,
+		},
+		"StatsAlbumsRanksByListenedMs": {
+			path:         paths.statsAlbums + window + "&orderBy=listenedMs",
+			expectedBody: `{"albums": [` + albumB + `,` + albumA + `]}`,
 		},
 	}
 
@@ -768,15 +843,7 @@ func TestStatsTracks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			status, body := send(
-				t,
-				client,
-				http.MethodGet,
-				baseURL+paths.statsTracks+"?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z"+
-					"&limit=10&orderBy="+tc.orderBy,
-				deviceToken,
-				"",
-			)
+			status, body := send(t, client, http.MethodGet, baseURL+tc.path, deviceToken, "")
 
 			assert.Equal(t, http.StatusOK, status)
 			assert.JSONEq(t, tc.expectedBody, body)

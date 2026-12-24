@@ -40,6 +40,7 @@ type ListenSubmitter interface {
 
 // StatsReader ranks a user's most played items.
 type StatsReader interface {
+	TopAlbums(ctx context.Context, userID int64, query stats.Query) ([]stats.Album, error)
 	TopTracks(ctx context.Context, userID int64, query stats.Query) ([]stats.Track, error)
 }
 

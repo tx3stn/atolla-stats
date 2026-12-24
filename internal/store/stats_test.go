@@ -235,11 +235,222 @@ func TestTopTracks(t *testing.T) {
 	}
 }
 
+func TestTopAlbums(t *testing.T) {
+	t.Parallel()
+
+	from := time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
+	inWindow := from.Unix() + 3600
+
+	listen := func(listenedAt int64, itemID, albumID string, playedMs int64) listens.Record {
+		return listens.Record{
+			ListenedAt:         listenedAt,
+			ArtistName:         "Test Artist",
+			TrackName:          "Test Track",
+			ReleaseName:        "Test Album",
+			DurationPlayedMs:   playedMs,
+			MediaServer:        "jellyfin",
+			MediaServerID:      "test-server",
+			MediaServerItemID:  itemID,
+			MediaServerAlbumID: albumID,
+			DedupeKey:          "ms:test-server:" + itemID,
+		}
+	}
+	album := func(albumID string, listenCount, listenedMs int64) stats.Album {
+		return stats.Album{
+			MediaServerID: "test-server",
+			AlbumID:       albumID,
+			AlbumName:     new("Test Album"),
+			ListenCount:   listenCount,
+			ListenedMs:    listenedMs,
+		}
+	}
+	query := func(orderBy stats.OrderBy, limit int64) stats.Query {
+		return stats.Query{From: from, To: to, Limit: limit, OrderBy: orderBy}
+	}
+	// twoShortOneLong has album-a played twice for 100s and album-b once for 300s.
+	twoShortOneLong := []listens.Record{
+		listen(inWindow, "track-a", "album-a", 100000),
+		listen(inWindow+1, "track-a", "album-a", 100000),
+		listen(inWindow+2, "track-b", "album-b", 300000),
+	}
+
+	testCases := map[string]struct {
+		userListens  []listens.Record
+		otherListens []listens.Record
+		query        stats.Query
+		expected     []stats.Album
+	}{
+		"RanksByListenCount": {
+			userListens: twoShortOneLong,
+			query:       query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{
+				album("album-a", 2, 200000),
+				album("album-b", 1, 300000),
+			},
+		},
+		"RanksByListenedMs": {
+			userListens: twoShortOneLong,
+			query:       query(stats.OrderByListenedMs, 10),
+			expected: []stats.Album{
+				album("album-b", 1, 300000),
+				album("album-a", 2, 200000),
+			},
+		},
+		"CountsEveryTrackOnAlbum": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-a", "album-a", 100000),
+				listen(inWindow+1, "track-b", "album-a", 200000),
+			},
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{album("album-a", 2, 300000)},
+		},
+		"BreaksListenCountTiesOnListenedMsThenAlbumID": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-c", "album-c", 200000),
+				listen(inWindow+1, "track-a", "album-a", 100000),
+				listen(inWindow+2, "track-b", "album-b", 200000),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{
+				album("album-b", 1, 200000),
+				album("album-c", 1, 200000),
+				album("album-a", 1, 100000),
+			},
+		},
+		"BreaksListenedMsTiesOnListenCountThenAlbumID": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-c", "album-c", 200000),
+				listen(inWindow+1, "track-a", "album-a", 100000),
+				listen(inWindow+2, "track-a", "album-a", 100000),
+				listen(inWindow+3, "track-b", "album-b", 200000),
+			},
+			query: query(stats.OrderByListenedMs, 10),
+			expected: []stats.Album{
+				album("album-a", 2, 200000),
+				album("album-b", 1, 200000),
+				album("album-c", 1, 200000),
+			},
+		},
+		"IncludesFromAndExcludesTo": {
+			userListens: []listens.Record{
+				listen(from.Unix()-1, "track-a", "before-from", 100000),
+				listen(from.Unix(), "track-b", "at-from", 100000),
+				listen(to.Unix()-1, "track-c", "before-to", 100000),
+				listen(to.Unix(), "track-d", "at-to", 100000),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{
+				album("at-from", 1, 100000),
+				album("before-to", 1, 100000),
+			},
+		},
+		"LeavesOutOtherUsersListens": {
+			userListens: []listens.Record{listen(inWindow, "track-a", "album-a", 100000)},
+			otherListens: []listens.Record{
+				listen(inWindow, "track-b", "album-b", 100000),
+				listen(inWindow+1, "track-b", "album-b", 100000),
+			},
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{album("album-a", 1, 100000)},
+		},
+		"LeavesOutListensWithoutMediaServerOrAlbumIDs": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-a", "album-a", 100000),
+				listen(inWindow+1, "track-b", "", 100000),
+				{
+					ListenedAt:         inWindow + 2,
+					ArtistName:         "Test Artist",
+					TrackName:          "Test Track",
+					MediaServerAlbumID: "album-c",
+					DedupeKey:          "name:test artist␟test track",
+				},
+			},
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{album("album-a", 1, 100000)},
+		},
+		"SeparatesSameAlbumIDOnTwoServers": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-a", "album-a", 100000),
+				func() listens.Record {
+					record := listen(inWindow+1, "track-a", "album-a", 100000)
+					record.MediaServerID = "other-server"
+					record.DedupeKey = "ms:other-server:track-a"
+
+					return record
+				}(),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{
+				func() stats.Album {
+					other := album("album-a", 1, 100000)
+					other.MediaServerID = "other-server"
+
+					return other
+				}(),
+				album("album-a", 1, 100000),
+			},
+		},
+		"ReturnsNameFromLatestListen": {
+			userListens: []listens.Record{
+				func() listens.Record {
+					record := listen(inWindow+1, "track-a", "album-a", 100000)
+					record.ReleaseName = ""
+
+					return record
+				}(),
+				func() listens.Record {
+					record := listen(inWindow, "track-b", "album-a", 100000)
+					record.ReleaseName = "Old Album"
+
+					return record
+				}(),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{{
+				MediaServerID: "test-server",
+				AlbumID:       "album-a",
+				ListenCount:   2,
+				ListenedMs:    200000,
+			}},
+		},
+		"ReturnsAtMostLimit": {
+			userListens: twoShortOneLong,
+			query:       query(stats.OrderByListenCount, 1),
+			expected:    []stats.Album{album("album-a", 2, 200000)},
+		},
+		"ReturnsEmptyWhenNoListens": {
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Album{},
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = s.Close() })
+
+			userID := storeListens(t, s, "test-user", tc.userListens)
+			storeListens(t, s, "other-user", tc.otherListens)
+
+			actual, err := s.TopAlbums(t.Context(), userID, tc.query)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
 // BenchmarkStats times each stats query against a heavy listener: 10 years of 150 listens a
 // day, mixed in with a second user's listens. Run it with make bench and compare it with the
 // budget: a month under 20 ms and a year under 100 ms.
 func BenchmarkStats(b *testing.B) {
 	start := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)
+	november := time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC)
+	december := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
+	year := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	s, err := store.Open(b.Context(), filepath.Join(b.TempDir(), "bench.db"))
@@ -249,27 +460,60 @@ func BenchmarkStats(b *testing.B) {
 	userID := seedListens(b, s, "test-user", 1, start, end)
 	seedListens(b, s, "other-user", 2, start, end)
 
-	windows := []struct {
-		name     string
-		from, to time.Time
-	}{
-		{"month", time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC), end.AddDate(0, -1, 0)},
-		{"year", time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), end},
-		{"all time", start, end},
+	queries := []benchmarkQuery{
+		{
+			"month/listenCount",
+			stats.Query{
+				From:    november,
+				To:      december,
+				Limit:   100,
+				OrderBy: stats.OrderByListenCount,
+			},
+		},
+		{
+			"month/listenedMs",
+			stats.Query{From: november, To: december, Limit: 100, OrderBy: stats.OrderByListenedMs},
+		},
+		{
+			"year/listenCount",
+			stats.Query{From: year, To: end, Limit: 100, OrderBy: stats.OrderByListenCount},
+		},
+		{
+			"year/listenedMs",
+			stats.Query{From: year, To: end, Limit: 100, OrderBy: stats.OrderByListenedMs},
+		},
+		{
+			"all_time/listenCount",
+			stats.Query{From: start, To: end, Limit: 100, OrderBy: stats.OrderByListenCount},
+		},
+		{
+			"all_time/listenedMs",
+			stats.Query{From: start, To: end, Limit: 100, OrderBy: stats.OrderByListenedMs},
+		},
 	}
 
-	for _, window := range windows {
-		for _, orderBy := range []stats.OrderBy{stats.OrderByListenCount, stats.OrderByListenedMs} {
-			query := stats.Query{From: window.from, To: window.to, Limit: 100, OrderBy: orderBy}
-
-			b.Run("tracks/"+window.name+"/"+string(orderBy), func(b *testing.B) {
-				for b.Loop() {
-					_, err := s.TopTracks(b.Context(), userID, query)
-					require.NoError(b, err)
-				}
-			})
-		}
+	for _, query := range queries {
+		b.Run("albums/"+query.name, func(b *testing.B) {
+			for b.Loop() {
+				_, err := s.TopAlbums(b.Context(), userID, query.query)
+				require.NoError(b, err)
+			}
+		})
 	}
+
+	for _, query := range queries {
+		b.Run("tracks/"+query.name, func(b *testing.B) {
+			for b.Loop() {
+				_, err := s.TopTracks(b.Context(), userID, query.query)
+				require.NoError(b, err)
+			}
+		})
+	}
+}
+
+type benchmarkQuery struct {
+	name  string
+	query stats.Query
 }
 
 // seedListens stores 150 listens a day from start to end for the user, through the same path

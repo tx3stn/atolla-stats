@@ -10,6 +10,158 @@ import (
 	"database/sql"
 )
 
+const topAlbumsByListenCount = `-- name: TopAlbumsByListenCount :many
+SELECT
+    media_server_id,
+    media_server_album_id,
+    release_name,
+    CAST(TOTAL(duration_played_ms) AS INTEGER) AS listened_ms,
+    COUNT(*) AS listen_count,
+    MAX(listened_at) AS last_listened_at
+FROM listens
+WHERE
+    user_id = ?1
+    AND listened_at >= ?2
+    AND listened_at < ?3
+    AND media_server_id IS NOT NULL
+    AND media_server_album_id IS NOT NULL
+GROUP BY media_server_id, media_server_album_id
+ORDER BY
+    listen_count DESC,
+    listened_ms DESC,
+    media_server_id ASC,
+    media_server_album_id ASC
+LIMIT ?4
+`
+
+type TopAlbumsByListenCountParams struct {
+	UserID   int64
+	FromUnix int64
+	ToUnix   int64
+	RowLimit int64
+}
+
+type TopAlbumsByListenCountRow struct {
+	MediaServerID      sql.NullString
+	MediaServerAlbumID sql.NullString
+	ReleaseName        sql.NullString
+	ListenedMs         int64
+	ListenCount        int64
+	LastListenedAt     interface{}
+}
+
+// MAX(listened_at) makes SQLite take the name column from the latest listen.
+func (q *Queries) TopAlbumsByListenCount(ctx context.Context, arg TopAlbumsByListenCountParams) ([]TopAlbumsByListenCountRow, error) {
+	rows, err := q.db.QueryContext(ctx, topAlbumsByListenCount,
+		arg.UserID,
+		arg.FromUnix,
+		arg.ToUnix,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopAlbumsByListenCountRow
+	for rows.Next() {
+		var i TopAlbumsByListenCountRow
+		if err := rows.Scan(
+			&i.MediaServerID,
+			&i.MediaServerAlbumID,
+			&i.ReleaseName,
+			&i.ListenedMs,
+			&i.ListenCount,
+			&i.LastListenedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topAlbumsByListenedMs = `-- name: TopAlbumsByListenedMs :many
+SELECT
+    media_server_id,
+    media_server_album_id,
+    release_name,
+    CAST(TOTAL(duration_played_ms) AS INTEGER) AS listened_ms,
+    COUNT(*) AS listen_count,
+    MAX(listened_at) AS last_listened_at
+FROM listens
+WHERE
+    user_id = ?1
+    AND listened_at >= ?2
+    AND listened_at < ?3
+    AND media_server_id IS NOT NULL
+    AND media_server_album_id IS NOT NULL
+GROUP BY media_server_id, media_server_album_id
+ORDER BY
+    listened_ms DESC,
+    listen_count DESC,
+    media_server_id ASC,
+    media_server_album_id ASC
+LIMIT ?4
+`
+
+type TopAlbumsByListenedMsParams struct {
+	UserID   int64
+	FromUnix int64
+	ToUnix   int64
+	RowLimit int64
+}
+
+type TopAlbumsByListenedMsRow struct {
+	MediaServerID      sql.NullString
+	MediaServerAlbumID sql.NullString
+	ReleaseName        sql.NullString
+	ListenedMs         int64
+	ListenCount        int64
+	LastListenedAt     interface{}
+}
+
+// MAX(listened_at) makes SQLite take the name column from the latest listen.
+func (q *Queries) TopAlbumsByListenedMs(ctx context.Context, arg TopAlbumsByListenedMsParams) ([]TopAlbumsByListenedMsRow, error) {
+	rows, err := q.db.QueryContext(ctx, topAlbumsByListenedMs,
+		arg.UserID,
+		arg.FromUnix,
+		arg.ToUnix,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopAlbumsByListenedMsRow
+	for rows.Next() {
+		var i TopAlbumsByListenedMsRow
+		if err := rows.Scan(
+			&i.MediaServerID,
+			&i.MediaServerAlbumID,
+			&i.ReleaseName,
+			&i.ListenedMs,
+			&i.ListenCount,
+			&i.LastListenedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const topTracksByListenCount = `-- name: TopTracksByListenCount :many
 SELECT
     media_server_id,

@@ -281,13 +281,48 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackStatList'
+                $ref: '#/components/schemas/TrackStatsList'
         '400':
           $ref: '#/components/responses/InvalidStatsQuery'
         '401':
           $ref: '#/components/responses/DeviceUnauthorized'
         '500':
           description: The server failed to rank the tracks.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /stats/albums:
+    get:
+      operationId: getStatsAlbums
+      tags:
+        - stats
+      summary: List the most played albums
+      description: |
+        Ranks the albums played from `from` up to `to`, counting every listen to any of their
+        tracks. An album is identified by its media server and its id there, and its name comes
+        from its latest listen.
+      security:
+        - deviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/OrderBy'
+      responses:
+        '200':
+          description: The ranked albums.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlbumStatsList'
+        '400':
+          $ref: '#/components/responses/InvalidStatsQuery'
+        '401':
+          $ref: '#/components/responses/DeviceUnauthorized'
+        '500':
+          description: The server failed to rank the albums.
           content:
             application/problem+json:
               schema:
@@ -939,7 +974,7 @@ components:
           examples:
             - 0
 
-    TrackStatList:
+    TrackStatsList:
       type: object
       description: The most played tracks, in `orderBy` order.
       required:
@@ -983,13 +1018,7 @@ components:
           listenedMs: 2580000
       properties:
         mediaServerId:
-          x-lint-ignore:
-            - owasp-string-limit
-            - owasp-string-restricted
-          type: string
-          description: The `media_server_id` the listens were sent with.
-          examples:
-            - 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          $ref: '#/components/schemas/MediaServerId'
         trackId:
           x-lint-ignore:
             - owasp-string-limit
@@ -1014,32 +1043,105 @@ components:
           examples:
             - Test Artist
         albumName:
+          $ref: '#/components/schemas/AlbumName'
+        listenCount:
+          $ref: '#/components/schemas/ListenCount'
+        listenedMs:
+          $ref: '#/components/schemas/ListenedMs'
+
+    AlbumStatsList:
+      type: object
+      description: The most played albums, in `orderBy` order.
+      required:
+        - albums
+      additionalProperties: false
+      examples:
+        - albums:
+            - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+              albumId: 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+              albumName: Test Album
+              listenCount: 31
+              listenedMs: 6820000
+      properties:
+        albums:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AlbumStat'
+
+    AlbumStat:
+      type: object
+      description: An album and how much its tracks were played in the window.
+      required:
+        - mediaServerId
+        - albumId
+        - albumName
+        - listenCount
+        - listenedMs
+      additionalProperties: false
+      examples:
+        - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          albumId: 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+          albumName: Test Album
+          listenCount: 31
+          listenedMs: 6820000
+      properties:
+        mediaServerId:
+          $ref: '#/components/schemas/MediaServerId'
+        albumId:
           x-lint-ignore:
             - owasp-string-limit
             - owasp-string-restricted
-          type:
-            - string
-            - 'null'
-          description: Null when the latest listen had no `release_name`.
+          type: string
+          description: The album's id on the media server, sent as `media_server_album_id`.
           examples:
-            - Test Album
+            - 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+        albumName:
+          $ref: '#/components/schemas/AlbumName'
         listenCount:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 9223372036854775807
-          examples:
-            - 12
+          $ref: '#/components/schemas/ListenCount'
         listenedMs:
-          type: integer
-          format: int64
-          minimum: 0
-          maximum: 9223372036854775807
-          description: |
-            The total of the listens' `duration_played_ms`. A listen sent without a played
-            duration adds nothing.
-          examples:
-            - 2580000
+          $ref: '#/components/schemas/ListenedMs'
+
+    MediaServerId:
+      x-lint-ignore:
+        - owasp-string-limit
+        - owasp-string-restricted
+      type: string
+      description: The `media_server_id` the listens were sent with.
+      examples:
+        - 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+
+    AlbumName:
+      x-lint-ignore:
+        - owasp-string-limit
+        - owasp-string-restricted
+      type:
+        - string
+        - 'null'
+      description: Null when the latest listen had no `release_name`.
+      examples:
+        - Test Album
+
+    ListenCount:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9223372036854775807
+      description: How many listens the item had in the window.
+      examples:
+        - 12
+
+    ListenedMs:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 9223372036854775807
+      description: |
+        The total of the listens' `duration_played_ms`. A listen sent without a played
+        duration adds nothing.
+      examples:
+        - 2580000
 
     Problem:
       type: object

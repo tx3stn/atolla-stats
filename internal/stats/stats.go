@@ -39,6 +39,16 @@ type Track struct {
 	ListenedMs    int64
 }
 
+// Album is an album and how much its tracks were played in the window. AlbumName is nil when
+// the album's latest listen had no release name.
+type Album struct {
+	MediaServerID string
+	AlbumID       string
+	AlbumName     *string
+	ListenCount   int64
+	ListenedMs    int64
+}
+
 // Service ranks listens.
 type Service struct {
 	repo Repository
@@ -61,6 +71,20 @@ func (s Service) TopTracks(ctx context.Context, userID int64, query Query) ([]Tr
 	}
 
 	return tracks, nil
+}
+
+// TopAlbums returns the user's most played albums in the query's window.
+func (s Service) TopAlbums(ctx context.Context, userID int64, query Query) ([]Album, error) {
+	if err := validate(query); err != nil {
+		return nil, err
+	}
+
+	albums, err := s.repo.TopAlbums(ctx, userID, query)
+	if err != nil {
+		return nil, fmt.Errorf("ranking albums: %w", err)
+	}
+
+	return albums, nil
 }
 
 func validate(query Query) error {
