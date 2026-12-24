@@ -2,7 +2,9 @@
 version: 2
 project_name: atolla-stats
 builds:
-  - env: [CGO_ENABLED=0]
+  - env:
+      - CGO_ENABLED=0
+      - GOTOOLCHAIN=auto
     goos:
       - linux
       - windows

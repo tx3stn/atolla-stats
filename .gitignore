@@ -2,3 +2,4 @@
 TODO*.plan.md
 /atolla-stats
 atolla-stats.db
+/dist/
