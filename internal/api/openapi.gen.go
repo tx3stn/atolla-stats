@@ -223,6 +223,24 @@ func (e GetStatsArtistsParamsOrderBy) Valid() bool {
 	}
 }
 
+// Defines values for GetStatsPlaylistsParamsOrderBy.
+const (
+	GetStatsPlaylistsParamsOrderByListenCount GetStatsPlaylistsParamsOrderBy = "listenCount"
+	GetStatsPlaylistsParamsOrderByListenedMs  GetStatsPlaylistsParamsOrderBy = "listenedMs"
+)
+
+// Valid indicates whether the value is a known member of the GetStatsPlaylistsParamsOrderBy enum.
+func (e GetStatsPlaylistsParamsOrderBy) Valid() bool {
+	switch e {
+	case GetStatsPlaylistsParamsOrderByListenCount:
+		return true
+	case GetStatsPlaylistsParamsOrderByListenedMs:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetStatsTracksParamsOrderBy.
 const (
 	GetStatsTracksParamsOrderByListenCount GetStatsTracksParamsOrderBy = "listenCount"
@@ -496,6 +514,40 @@ type ListenedMs = int64
 //
 // Examples: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
 type MediaServerId = string
+
+// PlaylistStat A playlist and how much was played from it in the window.
+//
+// Examples: {"listenCount":87,"listenedMs":19140000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","playlistId":"0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d"}
+type PlaylistStat struct {
+	// ListenCount How many listens the item had in the window.
+	//
+	// Examples: 12
+	ListenCount ListenCount `json:"listenCount"`
+
+	// ListenedMs The total of the listens' `duration_played_ms`. A listen sent without a played
+	// duration adds nothing.
+	//
+	//
+	// Examples: 2580000
+	ListenedMs ListenedMs `json:"listenedMs"`
+
+	// MediaServerId The `media_server_id` the listens were sent with.
+	//
+	// Examples: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+	MediaServerId MediaServerId `json:"mediaServerId"`
+
+	// PlaylistId The playlist's id on the media server, sent as `media_server_playlist_id`.
+	//
+	// Examples: 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
+	PlaylistId string `json:"playlistId"`
+}
+
+// PlaylistStatsList The most played playlists, in `orderBy` order.
+//
+// Examples: {"playlists":[{"listenCount":87,"listenedMs":19140000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","playlistId":"0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d"}]}
+type PlaylistStatsList struct {
+	Playlists []PlaylistStat `json:"playlists"`
+}
 
 // Problem RFC 9457 problem details, served as `application/problem+json`.
 //
@@ -789,6 +841,25 @@ type GetStatsArtistsParams struct {
 
 // GetStatsArtistsParamsOrderBy defines parameters for GetStatsArtists.
 type GetStatsArtistsParamsOrderBy string
+
+// GetStatsPlaylistsParams defines parameters for GetStatsPlaylists.
+type GetStatsPlaylistsParams struct {
+	// From The start of the window, included. Send a full timestamp: a bare date is read as UTC
+	// midnight.
+	From From `form:"from" json:"from"`
+
+	// To The end of the window, excluded. It must be after `from`.
+	To To `form:"to" json:"to"`
+
+	// Limit How many items to return at most.
+	Limit Limit `form:"limit" json:"limit"`
+
+	// OrderBy What ranks the items. Ties are broken by the other one, then by the ids.
+	OrderBy GetStatsPlaylistsParamsOrderBy `form:"orderBy" json:"orderBy"`
+}
+
+// GetStatsPlaylistsParamsOrderBy defines parameters for GetStatsPlaylists.
+type GetStatsPlaylistsParamsOrderBy string
 
 // GetStatsTracksParams defines parameters for GetStatsTracks.
 type GetStatsTracksParams struct {
@@ -1375,6 +1446,9 @@ type ServerInterface interface {
 	// GetStatsArtists List the most played artists
 	// (GET /stats/artists)
 	GetStatsArtists(w http.ResponseWriter, r *http.Request, params GetStatsArtistsParams)
+	// GetStatsPlaylists List the most played playlists
+	// (GET /stats/playlists)
+	GetStatsPlaylists(w http.ResponseWriter, r *http.Request, params GetStatsPlaylistsParams)
 	// GetStatsTracks List the most played tracks
 	// (GET /stats/tracks)
 	GetStatsTracks(w http.ResponseWriter, r *http.Request, params GetStatsTracksParams)
@@ -1599,6 +1673,84 @@ func (siw *ServerInterfaceWrapper) GetStatsArtists(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetStatsArtists(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatsPlaylists operation middleware
+func (siw *ServerInterfaceWrapper) GetStatsPlaylists(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetStatsPlaylistsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "orderBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "orderBy", r.URL.Query(), &params.OrderBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "orderBy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderBy", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatsPlaylists(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1887,6 +2039,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/stats/tracks", wrapper.GetStatsTracks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/stats/albums", wrapper.GetStatsAlbums)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/stats/artists", wrapper.GetStatsArtists)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/stats/playlists", wrapper.GetStatsPlaylists)
 
 	return m
 }
@@ -2156,6 +2309,74 @@ func (response GetStatsArtists401ApplicationProblemPlusJSONResponse) VisitGetSta
 type GetStatsArtists500ApplicationProblemPlusJSONResponse Problem
 
 func (response GetStatsArtists500ApplicationProblemPlusJSONResponse) VisitGetStatsArtistsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsPlaylistsRequestObject struct {
+	Params GetStatsPlaylistsParams
+}
+
+type GetStatsPlaylistsResponseObject interface {
+	VisitGetStatsPlaylistsResponse(w http.ResponseWriter) error
+}
+
+type GetStatsPlaylists200JSONResponse PlaylistStatsList
+
+func (response GetStatsPlaylists200JSONResponse) VisitGetStatsPlaylistsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsPlaylists400ApplicationProblemPlusJSONResponse struct {
+	InvalidStatsQueryApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsPlaylists400ApplicationProblemPlusJSONResponse) VisitGetStatsPlaylistsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidStatsQueryApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsPlaylists401ApplicationProblemPlusJSONResponse struct {
+	DeviceUnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsPlaylists401ApplicationProblemPlusJSONResponse) VisitGetStatsPlaylistsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.DeviceUnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsPlaylists500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetStatsPlaylists500ApplicationProblemPlusJSONResponse) VisitGetStatsPlaylistsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -2443,6 +2664,9 @@ type StrictServerInterface interface {
 	// GetStatsArtists List the most played artists
 	// (GET /stats/artists)
 	GetStatsArtists(ctx context.Context, request GetStatsArtistsRequestObject) (GetStatsArtistsResponseObject, error)
+	// GetStatsPlaylists List the most played playlists
+	// (GET /stats/playlists)
+	GetStatsPlaylists(ctx context.Context, request GetStatsPlaylistsRequestObject) (GetStatsPlaylistsResponseObject, error)
 	// GetStatsTracks List the most played tracks
 	// (GET /stats/tracks)
 	GetStatsTracks(ctx context.Context, request GetStatsTracksRequestObject) (GetStatsTracksResponseObject, error)
@@ -2623,6 +2847,32 @@ func (sh *strictHandler) GetStatsArtists(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetStatsArtistsResponseObject); ok {
 		if err := validResponse.VisitGetStatsArtistsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatsPlaylists operation middleware
+func (sh *strictHandler) GetStatsPlaylists(w http.ResponseWriter, r *http.Request, params GetStatsPlaylistsParams) {
+	var request GetStatsPlaylistsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatsPlaylists(ctx, request.(GetStatsPlaylistsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatsPlaylists")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatsPlaylistsResponseObject); ok {
+		if err := validResponse.VisitGetStatsPlaylistsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

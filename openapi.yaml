@@ -364,6 +364,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /stats/playlists:
+    get:
+      operationId: getStatsPlaylists
+      tags:
+        - stats
+      summary: List the most played playlists
+      description: |
+        Ranks the playlists played from `from` up to `to`, counting the listens sent with each
+        `media_server_playlist_id`. A playlist is identified by its media server and its id
+        there. Playlist names aren't stored, so look them up by id.
+      security:
+        - deviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/OrderBy'
+      responses:
+        '200':
+          description: The ranked playlists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaylistStatsList'
+        '400':
+          $ref: '#/components/responses/InvalidStatsQuery'
+        '401':
+          $ref: '#/components/responses/DeviceUnauthorized'
+        '500':
+          description: The server failed to rank the playlists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     adminToken:
@@ -1183,6 +1218,55 @@ components:
           description: The artist's id on the media server, from `media_server_artist_ids`.
           examples:
             - 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+        listenCount:
+          $ref: '#/components/schemas/ListenCount'
+        listenedMs:
+          $ref: '#/components/schemas/ListenedMs'
+
+    PlaylistStatsList:
+      type: object
+      description: The most played playlists, in `orderBy` order.
+      required:
+        - playlists
+      additionalProperties: false
+      examples:
+        - playlists:
+            - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+              playlistId: 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
+              listenCount: 87
+              listenedMs: 19140000
+      properties:
+        playlists:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PlaylistStat'
+
+    PlaylistStat:
+      type: object
+      description: A playlist and how much was played from it in the window.
+      required:
+        - mediaServerId
+        - playlistId
+        - listenCount
+        - listenedMs
+      additionalProperties: false
+      examples:
+        - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          playlistId: 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
+          listenCount: 87
+          listenedMs: 19140000
+      properties:
+        mediaServerId:
+          $ref: '#/components/schemas/MediaServerId'
+        playlistId:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The playlist's id on the media server, sent as `media_server_playlist_id`.
+          examples:
+            - 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
         listenCount:
           $ref: '#/components/schemas/ListenCount'
         listenedMs:

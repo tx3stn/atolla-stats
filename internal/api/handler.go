@@ -42,6 +42,7 @@ type ListenSubmitter interface {
 type StatsReader interface {
 	TopAlbums(ctx context.Context, userID int64, query stats.Query) ([]stats.Album, error)
 	TopArtists(ctx context.Context, userID int64, query stats.Query) ([]stats.Artist, error)
+	TopPlaylists(ctx context.Context, userID int64, query stats.Query) ([]stats.Playlist, error)
 	TopTracks(ctx context.Context, userID int64, query stats.Query) ([]stats.Track, error)
 }
 

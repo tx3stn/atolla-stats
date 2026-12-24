@@ -24,6 +24,7 @@ type pathStrings struct {
 	listenbrainzSubmitListens string
 	statsAlbums               string
 	statsArtists              string
+	statsPlaylists            string
 	statsTracks               string
 }
 
@@ -38,6 +39,7 @@ var paths = pathStrings{
 	listenbrainzSubmitListens: "/listenbrainz/1/submit-listens",
 	statsAlbums:               "/stats/albums",
 	statsArtists:              "/stats/artists",
+	statsPlaylists:            "/stats/playlists",
 	statsTracks:               "/stats/tracks",
 }
 
@@ -555,6 +557,28 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/problem+json",
 		},
+		"StatsPlaylistsReturnsOKWhenNoListens": {
+			method: http.MethodGet,
+			path: paths.statsPlaylists + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"StatsPlaylistsReturnsInvalidTokenWhenTokenMissing": {
+			method: http.MethodGet,
+			path: paths.statsPlaylists + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsPlaylistsReturnsInvalidRangeWhenToMissing": {
+			method:              http.MethodGet,
+			path:                paths.statsPlaylists + "?from=2010-01-01T00:00:00Z&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
 	}
 
 	for name, tc := range testCases {
@@ -741,7 +765,8 @@ func TestStats(t *testing.T) {
 							"media_server_item_id": "track-a",
 							"media_server_album_id": "album-a",
 							"media_server_artist_ids": ["artist-a"],
-							"media_server_album_artist_ids": ["album-artist"]
+							"media_server_album_artist_ids": ["album-artist"],
+							"media_server_playlist_id": "playlist-a"
 						}
 					}
 				},
@@ -772,7 +797,8 @@ func TestStats(t *testing.T) {
 							"media_server_id": "test-server",
 							"media_server_item_id": "track-b",
 							"media_server_album_id": "album-b",
-							"media_server_artist_ids": ["artist-b"]
+							"media_server_artist_ids": ["artist-b"],
+							"media_server_playlist_id": "playlist-b"
 						}
 					}
 				},
@@ -795,7 +821,8 @@ func TestStats(t *testing.T) {
 							"media_server_id": "test-server",
 							"media_server_item_id": "track-c",
 							"media_server_album_id": "album-a",
-							"media_server_artist_ids": ["artist-a", "artist-b"]
+							"media_server_artist_ids": ["artist-a", "artist-b"],
+							"media_server_playlist_id": "playlist-a"
 						}
 					}
 				}
@@ -857,6 +884,18 @@ func TestStats(t *testing.T) {
 		"listenCount": 2,
 		"listenedMs": 550000
 	}`
+	playlistA := `{
+		"mediaServerId": "test-server",
+		"playlistId": "playlist-a",
+		"listenCount": 2,
+		"listenedMs": 250000
+	}`
+	playlistB := `{
+		"mediaServerId": "test-server",
+		"playlistId": "playlist-b",
+		"listenCount": 1,
+		"listenedMs": 500000
+	}`
 	window := "?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z&limit=10"
 
 	testCases := map[string]struct {
@@ -886,6 +925,14 @@ func TestStats(t *testing.T) {
 		"StatsArtistsRanksByListenedMs": {
 			path:         paths.statsArtists + window + "&orderBy=listenedMs",
 			expectedBody: `{"artists": [` + artistB + `,` + artistA + `]}`,
+		},
+		"StatsPlaylistsRanksByListenCount": {
+			path:         paths.statsPlaylists + window + "&orderBy=listenCount",
+			expectedBody: `{"playlists": [` + playlistA + `,` + playlistB + `]}`,
+		},
+		"StatsPlaylistsRanksByListenedMs": {
+			path:         paths.statsPlaylists + window + "&orderBy=listenedMs",
+			expectedBody: `{"playlists": [` + playlistB + `,` + playlistA + `]}`,
 		},
 	}
 

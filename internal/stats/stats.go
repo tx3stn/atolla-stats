@@ -58,6 +58,14 @@ type Artist struct {
 	ListenedMs    int64
 }
 
+// Playlist is a playlist and how much was played from it in the window.
+type Playlist struct {
+	MediaServerID string
+	PlaylistID    string
+	ListenCount   int64
+	ListenedMs    int64
+}
+
 // Service ranks listens.
 type Service struct {
 	repo Repository
@@ -108,6 +116,24 @@ func (s Service) TopArtists(ctx context.Context, userID int64, query Query) ([]A
 	}
 
 	return artists, nil
+}
+
+// TopPlaylists returns the user's most played playlists in the query's window.
+func (s Service) TopPlaylists(
+	ctx context.Context,
+	userID int64,
+	query Query,
+) ([]Playlist, error) {
+	if err := validate(query); err != nil {
+		return nil, err
+	}
+
+	playlists, err := s.repo.TopPlaylists(ctx, userID, query)
+	if err != nil {
+		return nil, fmt.Errorf("ranking playlists: %w", err)
+	}
+
+	return playlists, nil
 }
 
 func validate(query Query) error {

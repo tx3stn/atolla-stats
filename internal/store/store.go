@@ -454,6 +454,65 @@ func toArtist(row statsstore.TopArtistsByListenCountRow) stats.Artist {
 	}
 }
 
+// TopPlaylists returns the user's playlists played from query.From up to query.To, ranked by
+// query.OrderBy. Only listens with media server and playlist ids are counted.
+//
+//nolint:dupl // sqlc generates separate types for each query
+func (s *Store) TopPlaylists(
+	ctx context.Context,
+	userID int64,
+	query stats.Query,
+) ([]stats.Playlist, error) {
+	params := statsstore.TopPlaylistsByListenCountParams{
+		UserID:   userID,
+		FromUnix: query.From.Unix(),
+		ToUnix:   query.To.Unix(),
+		RowLimit: query.Limit,
+	}
+
+	switch query.OrderBy {
+	case stats.OrderByListenCount:
+		rows, err := s.queries.TopPlaylistsByListenCount(ctx, params)
+		if err != nil {
+			return nil, fmt.Errorf("ranking playlists by listen count: %w", err)
+		}
+
+		playlists := make([]stats.Playlist, 0, len(rows))
+		for _, row := range rows {
+			playlists = append(playlists, toPlaylist(row))
+		}
+
+		return playlists, nil
+	case stats.OrderByListenedMs:
+		rows, err := s.queries.TopPlaylistsByListenedMs(
+			ctx,
+			statsstore.TopPlaylistsByListenedMsParams(params),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("ranking playlists by listened ms: %w", err)
+		}
+
+		playlists := make([]stats.Playlist, 0, len(rows))
+		for _, row := range rows {
+			playlists = append(playlists, toPlaylist(statsstore.TopPlaylistsByListenCountRow(row)))
+		}
+
+		return playlists, nil
+	}
+
+	return nil, stats.ErrInvalidOrderBy
+}
+
+// toPlaylist converts a row from either playlists query. They select the same columns.
+func toPlaylist(row statsstore.TopPlaylistsByListenCountRow) stats.Playlist {
+	return stats.Playlist{
+		MediaServerID: row.MediaServerID.String,
+		PlaylistID:    row.MediaServerPlaylistID.String,
+		ListenCount:   row.ListenCount,
+		ListenedMs:    row.ListenedMs,
+	}
+}
+
 // nullString stores an empty string, which means the key wasn't sent, as NULL.
 func nullString(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: s != ""}

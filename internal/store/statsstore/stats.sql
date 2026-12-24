@@ -141,3 +141,45 @@ ORDER BY
     listens.media_server_id ASC,
     listen_artists.artist_id ASC
 LIMIT @row_limit;
+
+-- name: TopPlaylistsByListenCount :many
+SELECT
+    media_server_id,
+    media_server_playlist_id,
+    CAST(TOTAL(duration_played_ms) AS INTEGER) AS listened_ms,
+    COUNT(*) AS listen_count
+FROM listens
+WHERE
+    user_id = @user_id
+    AND listened_at >= @from_unix
+    AND listened_at < @to_unix
+    AND media_server_id IS NOT NULL
+    AND media_server_playlist_id IS NOT NULL
+GROUP BY media_server_id, media_server_playlist_id
+ORDER BY
+    listen_count DESC,
+    listened_ms DESC,
+    media_server_id ASC,
+    media_server_playlist_id ASC
+LIMIT @row_limit;
+
+-- name: TopPlaylistsByListenedMs :many
+SELECT
+    media_server_id,
+    media_server_playlist_id,
+    CAST(TOTAL(duration_played_ms) AS INTEGER) AS listened_ms,
+    COUNT(*) AS listen_count
+FROM listens
+WHERE
+    user_id = @user_id
+    AND listened_at >= @from_unix
+    AND listened_at < @to_unix
+    AND media_server_id IS NOT NULL
+    AND media_server_playlist_id IS NOT NULL
+GROUP BY media_server_id, media_server_playlist_id
+ORDER BY
+    listened_ms DESC,
+    listen_count DESC,
+    media_server_id ASC,
+    media_server_playlist_id ASC
+LIMIT @row_limit;

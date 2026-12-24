@@ -222,6 +222,8 @@ func TestServiceTopAlbums(t *testing.T) {
 
 // TestServiceTopArtists checks TopArtists validates its query. TestServiceTopTracks covers
 // each rule, because both use the same checks.
+//
+//nolint:dupl // each ranking returns its own type
 func TestServiceTopArtists(t *testing.T) {
 	t.Parallel()
 
@@ -288,6 +290,84 @@ func TestServiceTopArtists(t *testing.T) {
 			t.Parallel()
 
 			actual, err := stats.NewService(tc.repo(t)).TopArtists(t.Context(), userID, tc.query)
+
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+// TestServiceTopPlaylists checks TopPlaylists validates its query. TestServiceTopTracks covers
+// each rule, because both use the same checks.
+//
+//nolint:dupl // each ranking returns its own type
+func TestServiceTopPlaylists(t *testing.T) {
+	t.Parallel()
+
+	valid := stats.Query{
+		From:    time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC),
+		To:      time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC),
+		Limit:   10,
+		OrderBy: stats.OrderByListenedMs,
+	}
+	playlists := []stats.Playlist{{
+		MediaServerID: "test-server",
+		PlaylistID:    "test-playlist",
+		ListenCount:   8,
+		ListenedMs:    1600000,
+	}}
+	ranking := func(
+		result []stats.Playlist,
+		err error,
+	) func(t *testing.T) *statstest.MockRepository {
+		return func(t *testing.T) *statstest.MockRepository {
+			t.Helper()
+
+			m := statstest.NewMockRepository(t)
+			m.EXPECT().TopPlaylists(mock.Anything, userID, valid).Return(result, err).Once()
+
+			return m
+		}
+	}
+
+	testCases := map[string]struct {
+		query         stats.Query
+		repo          func(t *testing.T) *statstest.MockRepository
+		expected      []stats.Playlist
+		expectedError error
+	}{
+		"ReturnsPlaylistsWhenQueryValid": {
+			query:    valid,
+			repo:     ranking(playlists, nil),
+			expected: playlists,
+		},
+		"ReturnsInvalidLimitWhenLimitOverOneHundred": {
+			query: stats.Query{
+				From:    valid.From,
+				To:      valid.To,
+				Limit:   101,
+				OrderBy: stats.OrderByListenedMs,
+			},
+			repo: func(t *testing.T) *statstest.MockRepository {
+				t.Helper()
+
+				return statstest.NewMockRepository(t)
+			},
+			expectedError: stats.ErrInvalidLimit,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			query:         valid,
+			repo:          ranking(nil, errStore),
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			actual, err := stats.NewService(tc.repo(t)).
+				TopPlaylists(t.Context(), userID, tc.query)
 
 			require.ErrorIs(t, err, tc.expectedError)
 			assert.Equal(t, tc.expected, actual)

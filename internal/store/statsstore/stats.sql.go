@@ -302,6 +302,144 @@ func (q *Queries) TopArtistsByListenedMs(ctx context.Context, arg TopArtistsByLi
 	return items, nil
 }
 
+const topPlaylistsByListenCount = `-- name: TopPlaylistsByListenCount :many
+SELECT
+    media_server_id,
+    media_server_playlist_id,
+    CAST(TOTAL(duration_played_ms) AS INTEGER) AS listened_ms,
+    COUNT(*) AS listen_count
+FROM listens
+WHERE
+    user_id = ?1
+    AND listened_at >= ?2
+    AND listened_at < ?3
+    AND media_server_id IS NOT NULL
+    AND media_server_playlist_id IS NOT NULL
+GROUP BY media_server_id, media_server_playlist_id
+ORDER BY
+    listen_count DESC,
+    listened_ms DESC,
+    media_server_id ASC,
+    media_server_playlist_id ASC
+LIMIT ?4
+`
+
+type TopPlaylistsByListenCountParams struct {
+	UserID   int64
+	FromUnix int64
+	ToUnix   int64
+	RowLimit int64
+}
+
+type TopPlaylistsByListenCountRow struct {
+	MediaServerID         sql.NullString
+	MediaServerPlaylistID sql.NullString
+	ListenedMs            int64
+	ListenCount           int64
+}
+
+func (q *Queries) TopPlaylistsByListenCount(ctx context.Context, arg TopPlaylistsByListenCountParams) ([]TopPlaylistsByListenCountRow, error) {
+	rows, err := q.db.QueryContext(ctx, topPlaylistsByListenCount,
+		arg.UserID,
+		arg.FromUnix,
+		arg.ToUnix,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopPlaylistsByListenCountRow
+	for rows.Next() {
+		var i TopPlaylistsByListenCountRow
+		if err := rows.Scan(
+			&i.MediaServerID,
+			&i.MediaServerPlaylistID,
+			&i.ListenedMs,
+			&i.ListenCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topPlaylistsByListenedMs = `-- name: TopPlaylistsByListenedMs :many
+SELECT
+    media_server_id,
+    media_server_playlist_id,
+    CAST(TOTAL(duration_played_ms) AS INTEGER) AS listened_ms,
+    COUNT(*) AS listen_count
+FROM listens
+WHERE
+    user_id = ?1
+    AND listened_at >= ?2
+    AND listened_at < ?3
+    AND media_server_id IS NOT NULL
+    AND media_server_playlist_id IS NOT NULL
+GROUP BY media_server_id, media_server_playlist_id
+ORDER BY
+    listened_ms DESC,
+    listen_count DESC,
+    media_server_id ASC,
+    media_server_playlist_id ASC
+LIMIT ?4
+`
+
+type TopPlaylistsByListenedMsParams struct {
+	UserID   int64
+	FromUnix int64
+	ToUnix   int64
+	RowLimit int64
+}
+
+type TopPlaylistsByListenedMsRow struct {
+	MediaServerID         sql.NullString
+	MediaServerPlaylistID sql.NullString
+	ListenedMs            int64
+	ListenCount           int64
+}
+
+func (q *Queries) TopPlaylistsByListenedMs(ctx context.Context, arg TopPlaylistsByListenedMsParams) ([]TopPlaylistsByListenedMsRow, error) {
+	rows, err := q.db.QueryContext(ctx, topPlaylistsByListenedMs,
+		arg.UserID,
+		arg.FromUnix,
+		arg.ToUnix,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopPlaylistsByListenedMsRow
+	for rows.Next() {
+		var i TopPlaylistsByListenedMsRow
+		if err := rows.Scan(
+			&i.MediaServerID,
+			&i.MediaServerPlaylistID,
+			&i.ListenedMs,
+			&i.ListenCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const topTracksByListenCount = `-- name: TopTracksByListenCount :many
 SELECT
     media_server_id,

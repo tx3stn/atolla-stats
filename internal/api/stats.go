@@ -111,6 +111,8 @@ func (h handler) GetStatsAlbums(
 }
 
 // GetStatsArtists handles GET /stats/artists.
+//
+//nolint:dupl // oapi-codegen generates separate types for each operation
 func (h handler) GetStatsArtists(
 	ctx context.Context,
 	request GetStatsArtistsRequestObject,
@@ -152,6 +154,58 @@ func (h handler) GetStatsArtists(
 			ArtistId:      artist.ArtistID,
 			ListenCount:   artist.ListenCount,
 			ListenedMs:    artist.ListenedMs,
+		})
+	}
+
+	return response, nil
+}
+
+// GetStatsPlaylists handles GET /stats/playlists.
+//
+//nolint:dupl // oapi-codegen generates separate types for each operation
+func (h handler) GetStatsPlaylists(
+	ctx context.Context,
+	request GetStatsPlaylistsRequestObject,
+) (GetStatsPlaylistsResponseObject, error) {
+	auth := ctx.Value(deviceAuthKey{}).(deviceAuth) //nolint:forcetypeassert // set by deviceToken
+
+	if problem, ok := deviceUnauthorized(auth.err); ok {
+		return GetStatsPlaylists401ApplicationProblemPlusJSONResponse{
+			DeviceUnauthorizedApplicationProblemPlusJSONResponse(problem),
+		}, nil
+	}
+
+	if auth.err != nil {
+		return nil, fmt.Errorf("verifying token: %w", auth.err)
+	}
+
+	playlists, err := h.stats.TopPlaylists(ctx, auth.verified.UserID, stats.Query{
+		From:    request.Params.From,
+		To:      request.Params.To,
+		Limit:   request.Params.Limit,
+		OrderBy: stats.OrderBy(request.Params.OrderBy),
+	})
+
+	var queryErr stats.Error
+
+	switch {
+	case errors.As(err, &queryErr):
+		return GetStatsPlaylists400ApplicationProblemPlusJSONResponse{
+			InvalidStatsQueryApplicationProblemPlusJSONResponse(statsProblem(queryErr)),
+		}, nil
+	case err != nil:
+		return nil, fmt.Errorf("ranking playlists: %w", err)
+	}
+
+	response := GetStatsPlaylists200JSONResponse{
+		Playlists: make([]PlaylistStat, 0, len(playlists)),
+	}
+	for _, playlist := range playlists {
+		response.Playlists = append(response.Playlists, PlaylistStat{
+			MediaServerId: playlist.MediaServerID,
+			PlaylistId:    playlist.PlaylistID,
+			ListenCount:   playlist.ListenCount,
+			ListenedMs:    playlist.ListenedMs,
 		})
 	}
 
