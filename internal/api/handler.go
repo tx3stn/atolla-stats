@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tx3stn/atolla-stats/internal/listens"
+	"github.com/tx3stn/atolla-stats/internal/stats"
 	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
 
@@ -37,10 +38,16 @@ type ListenSubmitter interface {
 	) error
 }
 
+// StatsReader ranks a user's most played items.
+type StatsReader interface {
+	TopTracks(ctx context.Context, userID int64, query stats.Query) ([]stats.Track, error)
+}
+
 // handler implements every operation in openapi.yaml.
 type handler struct {
 	tokens  TokenManager
 	listens ListenSubmitter
+	stats   StatsReader
 }
 
 // NewHandler returns the configured http handler.
@@ -50,9 +57,35 @@ func NewHandler(
 	manager TokenManager,
 	verifier TokenVerifier,
 	submitter ListenSubmitter,
+	reader StatsReader,
 ) http.Handler {
+	internalError := func(w http.ResponseWriter, r *http.Request, err error) {
+		logger.Error(
+			"handling request",
+			slog.String("path", r.URL.Path),
+			slog.Any("error", err),
+		)
+
+		// ListenBrainz clients decide whether to retry from the integer code in this shape,
+		// and can't decode a Problem.
+		if strings.HasPrefix(r.URL.Path, "/listenbrainz/") {
+			writeListenBrainzError(w, ListenBrainzError{
+				Code:  http.StatusInternalServerError,
+				Error: "internal error",
+			})
+
+			return
+		}
+
+		writeProblem(w, Problem{
+			Code:   ProblemCodeInternal,
+			Status: http.StatusInternalServerError,
+			Title:  "internal error",
+		})
+	}
+
 	strictHandler := NewStrictHandlerWithOptions(
-		handler{tokens: manager, listens: submitter},
+		handler{tokens: manager, listens: submitter, stats: reader},
 		nil,
 		StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -88,30 +121,7 @@ func NewHandler(
 					Title:  "malformed body",
 				})
 			},
-			ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-				logger.Error(
-					"handling request",
-					slog.String("path", r.URL.Path),
-					slog.Any("error", err),
-				)
-
-				// ListenBrainz clients decide whether to retry from the integer code in
-				// this shape, and can't decode a Problem.
-				if strings.HasPrefix(r.URL.Path, "/listenbrainz/") {
-					writeListenBrainzError(w, ListenBrainzError{
-						Code:  http.StatusInternalServerError,
-						Error: "internal error",
-					})
-
-					return
-				}
-
-				writeProblem(w, Problem{
-					Code:   ProblemCodeInternal,
-					Status: http.StatusInternalServerError,
-					Title:  "internal error",
-				})
-			},
+			ResponseErrorHandlerFunc: internalError,
 		},
 	)
 
@@ -121,6 +131,6 @@ func NewHandler(
 			deviceToken(verifier, logger),
 			limitBody,
 		},
-		ErrorHandlerFunc: invalidParameter(adminToken),
+		ErrorHandlerFunc: invalidParameter(adminToken, verifier, internalError),
 	})
 }

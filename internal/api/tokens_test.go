@@ -271,6 +271,7 @@ func TestPostTokens(t *testing.T) {
 				tc.manager(t),
 				apitest.NewMockTokenVerifier(t),
 				apitest.NewMockListenSubmitter(t),
+				apitest.NewMockStatsReader(t),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)
@@ -394,6 +395,7 @@ func TestGetTokens(t *testing.T) {
 				tc.manager(t),
 				apitest.NewMockTokenVerifier(t),
 				apitest.NewMockListenSubmitter(t),
+				apitest.NewMockStatsReader(t),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)
@@ -493,6 +495,7 @@ func TestDeleteToken(t *testing.T) {
 				tc.manager(t),
 				apitest.NewMockTokenVerifier(t),
 				apitest.NewMockListenSubmitter(t),
+				apitest.NewMockStatsReader(t),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)

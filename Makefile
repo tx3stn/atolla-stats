@@ -10,6 +10,10 @@ endef
 
 GO_TOOL := go tool -modfile=tools/go.mod
 
+.PHONY: bench
+bench:
+	go test -run '^$$' -bench . ./internal/store/
+
 .PHONY: build
 build:
 	@go mod tidy
@@ -42,8 +46,8 @@ lint-openapi:
 
 .PHONY: lint-sql
 lint-sql:
-	sqlfluff fix --dialect sqlite ./internal/store/
-	sqlfluff lint --dialect sqlite ./internal/store/
+	sqlfluff fix --dialect sqlite --quiet ./internal/store/
+	sqlfluff lint --dialect sqlite --quiet ./internal/store/
 
 .PHONY: test
 test:

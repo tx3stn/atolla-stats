@@ -15,6 +15,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/tx3stn/atolla-stats/internal/listens"
+	"github.com/tx3stn/atolla-stats/internal/stats"
 	"github.com/tx3stn/atolla-stats/internal/store/statsstore"
 	"github.com/tx3stn/atolla-stats/internal/tokens"
 )
@@ -22,7 +23,7 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Store implements tokens.Repository and listens.Repository.
+// Store implements tokens.Repository, listens.Repository and stats.Repository.
 type Store struct {
 	db      *sql.DB
 	queries *statsstore.Queries
@@ -259,6 +260,71 @@ func (s *Store) StoreListens(
 	}
 
 	return nil
+}
+
+// TopTracks returns the user's tracks played from query.From up to query.To, ranked by
+// query.OrderBy. Only listens with media server ids are counted.
+func (s *Store) TopTracks(
+	ctx context.Context,
+	userID int64,
+	query stats.Query,
+) ([]stats.Track, error) {
+	params := statsstore.TopTracksByListenCountParams{
+		UserID:   userID,
+		FromUnix: query.From.Unix(),
+		ToUnix:   query.To.Unix(),
+		RowLimit: query.Limit,
+	}
+
+	switch query.OrderBy {
+	case stats.OrderByListenCount:
+		rows, err := s.queries.TopTracksByListenCount(ctx, params)
+		if err != nil {
+			return nil, fmt.Errorf("ranking tracks by listen count: %w", err)
+		}
+
+		tracks := make([]stats.Track, 0, len(rows))
+		for _, row := range rows {
+			tracks = append(tracks, toTrack(row))
+		}
+
+		return tracks, nil
+	case stats.OrderByListenedMs:
+		rows, err := s.queries.TopTracksByListenedMs(
+			ctx,
+			statsstore.TopTracksByListenedMsParams(params),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("ranking tracks by listened ms: %w", err)
+		}
+
+		tracks := make([]stats.Track, 0, len(rows))
+		for _, row := range rows {
+			tracks = append(tracks, toTrack(statsstore.TopTracksByListenCountRow(row)))
+		}
+
+		return tracks, nil
+	}
+
+	return nil, stats.ErrInvalidOrderBy
+}
+
+// toTrack converts a row from either tracks query. They select the same columns.
+func toTrack(row statsstore.TopTracksByListenCountRow) stats.Track {
+	track := stats.Track{
+		MediaServerID: row.MediaServerID.String,
+		TrackID:       row.MediaServerItemID.String,
+		TrackName:     row.TrackName,
+		ArtistName:    row.ArtistName,
+		ListenCount:   row.ListenCount,
+		ListenedMs:    row.ListenedMs,
+	}
+
+	if row.ReleaseName.Valid {
+		track.AlbumName = new(row.ReleaseName.String)
+	}
+
+	return track
 }
 
 // nullString stores an empty string, which means the key wasn't sent, as NULL.

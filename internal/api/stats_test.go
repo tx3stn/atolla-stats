@@ -1,0 +1,305 @@
+package api_test
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+
+	"github.com/tx3stn/atolla-stats/internal/api"
+	"github.com/tx3stn/atolla-stats/internal/api/apitest"
+	"github.com/tx3stn/atolla-stats/internal/stats"
+	"github.com/tx3stn/atolla-stats/internal/tokens"
+)
+
+var errRank = errors.New("rank failed")
+
+//nolint:maintidx
+func TestGetStatsTracks(t *testing.T) {
+	t.Parallel()
+
+	const validPath = "/stats/tracks?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z" +
+		"&limit=10&orderBy=listenCount"
+
+	verified := tokens.Verified{TokenID: 2, UserID: 1, Username: "test-user"}
+	validQuery := stats.Query{
+		From:    time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC),
+		To:      time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC),
+		Limit:   10,
+		OrderBy: stats.OrderByListenCount,
+	}
+
+	verifying := func(
+		result tokens.Verified,
+		err error,
+	) func(t *testing.T) *apitest.MockTokenVerifier {
+		return func(t *testing.T) *apitest.MockTokenVerifier {
+			t.Helper()
+
+			m := apitest.NewMockTokenVerifier(t)
+			m.EXPECT().Verify(mock.Anything, "test-token").Return(result, err).Once()
+
+			if err == nil {
+				m.EXPECT().TouchToken(mock.Anything, result.TokenID).Return(nil).Once()
+			}
+
+			return m
+		}
+	}
+	// verifyingWithoutTouch is for parameter errors, which are answered before the
+	// middleware that records the token's use.
+	verifyingWithoutTouch := func(
+		result tokens.Verified,
+		err error,
+	) func(t *testing.T) *apitest.MockTokenVerifier {
+		return func(t *testing.T) *apitest.MockTokenVerifier {
+			t.Helper()
+
+			m := apitest.NewMockTokenVerifier(t)
+			m.EXPECT().Verify(mock.Anything, "test-token").Return(result, err).Once()
+
+			return m
+		}
+	}
+	ranking := func(
+		query stats.Query,
+		result []stats.Track,
+		err error,
+	) func(t *testing.T) *apitest.MockStatsReader {
+		return func(t *testing.T) *apitest.MockStatsReader {
+			t.Helper()
+
+			m := apitest.NewMockStatsReader(t)
+			m.EXPECT().TopTracks(mock.Anything, int64(1), query).Return(result, err).Once()
+
+			return m
+		}
+	}
+	notRanking := func(t *testing.T) *apitest.MockStatsReader {
+		t.Helper()
+
+		return apitest.NewMockStatsReader(t)
+	}
+
+	testCases := map[string]struct {
+		verifier            func(t *testing.T) *apitest.MockTokenVerifier
+		reader              func(t *testing.T) *apitest.MockStatsReader
+		path                string
+		expectedStatus      int
+		expectedContentType string
+		expectedBody        string
+	}{
+		"ReturnsTracks": {
+			verifier: verifying(verified, nil),
+			reader: ranking(validQuery, []stats.Track{
+				{
+					MediaServerID: "test-server",
+					TrackID:       "track-a",
+					TrackName:     "Test Track",
+					ArtistName:    "Test Artist",
+					AlbumName:     new("Test Album"),
+					ListenCount:   2,
+					ListenedMs:    400000,
+				},
+				{
+					MediaServerID: "test-server",
+					TrackID:       "track-b",
+					TrackName:     "Other Track",
+					ArtistName:    "Other Artist",
+					ListenCount:   1,
+					ListenedMs:    300000,
+				},
+			}, nil),
+			path:                validPath,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+			expectedBody: `{
+				"tracks": [
+					{
+						"mediaServerId": "test-server",
+						"trackId": "track-a",
+						"trackName": "Test Track",
+						"artistName": "Test Artist",
+						"albumName": "Test Album",
+						"listenCount": 2,
+						"listenedMs": 400000
+					},
+					{
+						"mediaServerId": "test-server",
+						"trackId": "track-b",
+						"trackName": "Other Track",
+						"artistName": "Other Artist",
+						"albumName": null,
+						"listenCount": 1,
+						"listenedMs": 300000
+					}
+				]
+			}`,
+		},
+		"ReturnsEmptyListWhenNoTracks": {
+			verifier:            verifying(verified, nil),
+			reader:              ranking(validQuery, []stats.Track{}, nil),
+			path:                validPath,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+			expectedBody:        `{"tracks":[]}`,
+		},
+		"ReturnsInvalidRangeWhenRangeInvalid": {
+			verifier: verifying(verified, nil),
+			reader: ranking(stats.Query{
+				From:    validQuery.From,
+				To:      validQuery.From,
+				Limit:   10,
+				OrderBy: stats.OrderByListenCount,
+			}, nil, stats.ErrInvalidRange),
+			path: "/stats/tracks?from=2025-11-01T00:00:00Z&to=2025-11-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_range","status":400,"title":"invalid range"}`,
+		},
+		"ReturnsInvalidLimitWhenLimitInvalid": {
+			verifier: verifying(verified, nil),
+			reader: ranking(stats.Query{
+				From:    validQuery.From,
+				To:      validQuery.To,
+				Limit:   101,
+				OrderBy: stats.OrderByListenCount,
+			}, nil, stats.ErrInvalidLimit),
+			path: "/stats/tracks?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z" +
+				"&limit=101&orderBy=listenCount",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_limit","status":400,"title":"invalid limit"}`,
+		},
+		"ReturnsInvalidOrderByWhenOrderByUnknown": {
+			verifier: verifying(verified, nil),
+			reader: ranking(stats.Query{
+				From:    validQuery.From,
+				To:      validQuery.To,
+				Limit:   10,
+				OrderBy: "plays",
+			}, nil, stats.ErrInvalidOrderBy),
+			path: "/stats/tracks?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z" +
+				"&limit=10&orderBy=plays",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody: `{"code":"invalid_order_by","status":400,` +
+				`"title":"invalid order by"}`,
+		},
+		"ReturnsInternalWhenRankingFails": {
+			verifier:            verifying(verified, nil),
+			reader:              ranking(validQuery, nil, errRank),
+			path:                validPath,
+			expectedStatus:      http.StatusInternalServerError,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
+		},
+		"ReturnsInvalidTokenWhenTokenMissing": {
+			verifier:            verifying(tokens.Verified{}, tokens.ErrMissingToken),
+			reader:              notRanking,
+			path:                validPath,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
+		},
+		"ReturnsInvalidTokenWhenTokenUnknown": {
+			verifier:            verifying(tokens.Verified{}, tokens.ErrUnknownToken),
+			reader:              notRanking,
+			path:                validPath,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
+		},
+		"ReturnsInternalWhenVerifyFails": {
+			verifier:            verifying(tokens.Verified{}, errVerify),
+			reader:              notRanking,
+			path:                validPath,
+			expectedStatus:      http.StatusInternalServerError,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
+		},
+		"ReturnsInvalidRangeWhenFromMalformed": {
+			verifier: verifyingWithoutTouch(verified, nil),
+			reader:   notRanking,
+			path: "/stats/tracks?from=last-month&to=2025-12-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_range","status":400,"title":"invalid range"}`,
+		},
+		"ReturnsInvalidRangeWhenToMissing": {
+			verifier:            verifyingWithoutTouch(verified, nil),
+			reader:              notRanking,
+			path:                "/stats/tracks?from=2025-11-01T00:00:00Z&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_range","status":400,"title":"invalid range"}`,
+		},
+		"ReturnsInvalidLimitWhenLimitNotInteger": {
+			verifier: verifyingWithoutTouch(verified, nil),
+			reader:   notRanking,
+			path: "/stats/tracks?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z" +
+				"&limit=ten&orderBy=listenCount",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_limit","status":400,"title":"invalid limit"}`,
+		},
+		"ReturnsInvalidOrderByWhenOrderByMissing": {
+			verifier:            verifyingWithoutTouch(verified, nil),
+			reader:              notRanking,
+			path:                "/stats/tracks?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z&limit=10",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody: `{"code":"invalid_order_by","status":400,` +
+				`"title":"invalid order by"}`,
+		},
+		"ReturnsInvalidTokenWhenFromMalformedAndTokenUnknown": {
+			verifier: verifyingWithoutTouch(tokens.Verified{}, tokens.ErrUnknownToken),
+			reader:   notRanking,
+			path: "/stats/tracks?from=last-month&to=2025-12-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
+		},
+		"ReturnsInternalWhenFromMalformedAndVerifyFails": {
+			verifier: verifyingWithoutTouch(tokens.Verified{}, errVerify),
+			reader:   notRanking,
+			path: "/stats/tracks?from=last-month&to=2025-12-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusInternalServerError,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
+			req.Header.Set("Authorization", "Token test-token")
+
+			rec := httptest.NewRecorder()
+
+			api.NewHandler(
+				slog.New(slog.DiscardHandler),
+				adminToken,
+				apitest.NewMockTokenManager(t),
+				tc.verifier(t),
+				apitest.NewMockListenSubmitter(t),
+				tc.reader(t),
+			).ServeHTTP(rec, req)
+
+			assert.Equal(t, tc.expectedStatus, rec.Code)
+			assert.Equal(t, tc.expectedContentType, rec.Header().Get("Content-Type"))
+			assert.JSONEq(t, tc.expectedBody, rec.Body.String())
+		})
+	}
+}

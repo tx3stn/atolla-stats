@@ -1,0 +1,145 @@
+package stats_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tx3stn/atolla-stats/internal/stats"
+	"github.com/tx3stn/atolla-stats/internal/stats/statstest"
+)
+
+const userID int64 = 1
+
+var errStore = errors.New("store failed")
+
+func TestServiceTopTracks(t *testing.T) {
+	t.Parallel()
+
+	valid := stats.Query{
+		From:    time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC),
+		To:      time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC),
+		Limit:   10,
+		OrderBy: stats.OrderByListenCount,
+	}
+	with := func(change func(query *stats.Query)) stats.Query {
+		query := valid
+		change(&query)
+
+		return query
+	}
+	tracks := []stats.Track{{
+		MediaServerID: "test-server",
+		TrackID:       "test-track",
+		TrackName:     "Test Track",
+		ArtistName:    "Test Artist",
+		ListenCount:   2,
+		ListenedMs:    400000,
+	}}
+	ranking := func(
+		query stats.Query,
+		result []stats.Track,
+		err error,
+	) func(t *testing.T) *statstest.MockRepository {
+		return func(t *testing.T) *statstest.MockRepository {
+			t.Helper()
+
+			m := statstest.NewMockRepository(t)
+			m.EXPECT().TopTracks(mock.Anything, userID, query).Return(result, err).Once()
+
+			return m
+		}
+	}
+	notRanking := func(t *testing.T) *statstest.MockRepository {
+		t.Helper()
+
+		return statstest.NewMockRepository(t)
+	}
+
+	testCases := map[string]struct {
+		query         stats.Query
+		repo          func(t *testing.T) *statstest.MockRepository
+		expected      []stats.Track
+		expectedError error
+	}{
+		"ReturnsTracksWhenOrderedByListenCount": {
+			query:    valid,
+			repo:     ranking(valid, tracks, nil),
+			expected: tracks,
+		},
+		"ReturnsTracksWhenOrderedByListenedMs": {
+			query: with(func(query *stats.Query) { query.OrderBy = stats.OrderByListenedMs }),
+			repo: ranking(
+				with(func(query *stats.Query) { query.OrderBy = stats.OrderByListenedMs }),
+				tracks,
+				nil,
+			),
+			expected: tracks,
+		},
+		"ReturnsTracksWhenLimitIsOne": {
+			query: with(func(query *stats.Query) { query.Limit = 1 }),
+			repo: ranking(
+				with(func(query *stats.Query) { query.Limit = 1 }),
+				tracks,
+				nil,
+			),
+			expected: tracks,
+		},
+		"ReturnsTracksWhenLimitIsOneHundred": {
+			query: with(func(query *stats.Query) { query.Limit = 100 }),
+			repo: ranking(
+				with(func(query *stats.Query) { query.Limit = 100 }),
+				tracks,
+				nil,
+			),
+			expected: tracks,
+		},
+		"ReturnsInvalidRangeWhenFromEqualsTo": {
+			query:         with(func(query *stats.Query) { query.To = query.From }),
+			repo:          notRanking,
+			expectedError: stats.ErrInvalidRange,
+		},
+		"ReturnsInvalidRangeWhenFromAfterTo": {
+			query: with(func(query *stats.Query) {
+				query.From, query.To = query.To, query.From
+			}),
+			repo:          notRanking,
+			expectedError: stats.ErrInvalidRange,
+		},
+		"ReturnsInvalidLimitWhenLimitZero": {
+			query:         with(func(query *stats.Query) { query.Limit = 0 }),
+			repo:          notRanking,
+			expectedError: stats.ErrInvalidLimit,
+		},
+		"ReturnsInvalidLimitWhenLimitOverOneHundred": {
+			query:         with(func(query *stats.Query) { query.Limit = 101 }),
+			repo:          notRanking,
+			expectedError: stats.ErrInvalidLimit,
+		},
+		"ReturnsInvalidOrderByWhenOrderByUnknown": {
+			query:         with(func(query *stats.Query) { query.OrderBy = "plays" }),
+			repo:          notRanking,
+			expectedError: stats.ErrInvalidOrderBy,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			query:         valid,
+			repo:          ranking(valid, nil, errStore),
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			actual, err := stats.NewService(tc.repo(t)).TopTracks(t.Context(), userID, tc.query)
+
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}

@@ -23,6 +23,7 @@ func TestGetHealthz(t *testing.T) {
 		apitest.NewMockTokenManager(t),
 		apitest.NewMockTokenVerifier(t),
 		apitest.NewMockListenSubmitter(t),
+		apitest.NewMockStatsReader(t),
 	)
 
 	handler.ServeHTTP(

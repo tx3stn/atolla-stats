@@ -45,11 +45,7 @@ func requireAdminToken(adminToken string) MiddlewareFunc {
 			}
 
 			if !isAdminToken(r, adminToken) {
-				writeProblem(w, Problem{
-					Code:   ProblemCodeInvalidToken,
-					Status: http.StatusUnauthorized,
-					Title:  "invalid token",
-				})
+				writeProblem(w, invalidToken())
 
 				return
 			}
@@ -59,16 +55,22 @@ func requireAdminToken(adminToken string) MiddlewareFunc {
 	}
 }
 
-// invalidParameter answers a path parameter that doesn't parse. The generated wrapper
-// parses path parameters before any middleware runs, so the admin token is checked here.
-func invalidParameter(adminToken string) func(http.ResponseWriter, *http.Request, error) {
-	return func(w http.ResponseWriter, r *http.Request, _ error) {
+// invalidParameter answers a parameter that's missing or doesn't parse. The generated
+// wrapper parses parameters before any middleware runs, so the token is checked here.
+func invalidParameter(
+	adminToken string,
+	verifier TokenVerifier,
+	internalError func(http.ResponseWriter, *http.Request, error),
+) func(http.ResponseWriter, *http.Request, error) {
+	return func(w http.ResponseWriter, r *http.Request, err error) {
+		if strings.HasPrefix(r.URL.Path, "/stats/") {
+			invalidStatsParameter(w, r, err, verifier, internalError)
+
+			return
+		}
+
 		if !isAdminToken(r, adminToken) {
-			writeProblem(w, Problem{
-				Code:   ProblemCodeInvalidToken,
-				Status: http.StatusUnauthorized,
-				Title:  "invalid token",
-			})
+			writeProblem(w, invalidToken())
 
 			return
 		}

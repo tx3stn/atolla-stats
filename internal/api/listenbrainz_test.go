@@ -162,6 +162,7 @@ func TestGetValidateToken(t *testing.T) {
 				apitest.NewMockTokenManager(t),
 				tc.verifier(t),
 				apitest.NewMockListenSubmitter(t),
+				apitest.NewMockStatsReader(t),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)
@@ -199,6 +200,7 @@ func TestGetValidateTokenLogsWarningWhenTouchFails(t *testing.T) {
 		apitest.NewMockTokenManager(t),
 		verifier,
 		apitest.NewMockListenSubmitter(t),
+		apitest.NewMockStatsReader(t),
 	).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -566,6 +568,7 @@ func TestPostSubmitListens(t *testing.T) {
 				apitest.NewMockTokenManager(t),
 				tc.verifier(t),
 				tc.submitter(t, int64(len(tc.body))),
+				apitest.NewMockStatsReader(t),
 			).ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.expectedStatus, rec.Code)

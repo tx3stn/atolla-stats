@@ -1,0 +1,371 @@
+package store_test
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tx3stn/atolla-stats/internal/listens"
+	"github.com/tx3stn/atolla-stats/internal/stats"
+	"github.com/tx3stn/atolla-stats/internal/store"
+)
+
+func TestTopTracks(t *testing.T) {
+	t.Parallel()
+
+	from := time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
+	inWindow := from.Unix() + 3600
+
+	listen := func(listenedAt int64, itemID string, playedMs int64) listens.Record {
+		return listens.Record{
+			ListenedAt:        listenedAt,
+			ArtistName:        "Test Artist",
+			TrackName:         "Test Track",
+			ReleaseName:       "Test Album",
+			DurationPlayedMs:  playedMs,
+			MediaServer:       "jellyfin",
+			MediaServerID:     "test-server",
+			MediaServerItemID: itemID,
+			DedupeKey:         "ms:test-server:" + itemID,
+		}
+	}
+	track := func(trackID string, listenCount, listenedMs int64) stats.Track {
+		return stats.Track{
+			MediaServerID: "test-server",
+			TrackID:       trackID,
+			TrackName:     "Test Track",
+			ArtistName:    "Test Artist",
+			AlbumName:     new("Test Album"),
+			ListenCount:   listenCount,
+			ListenedMs:    listenedMs,
+		}
+	}
+	query := func(orderBy stats.OrderBy, limit int64) stats.Query {
+		return stats.Query{From: from, To: to, Limit: limit, OrderBy: orderBy}
+	}
+	// twoShortOneLong has track-a played twice for 100s and track-b once for 300s.
+	twoShortOneLong := []listens.Record{
+		listen(inWindow, "track-a", 100000),
+		listen(inWindow+1, "track-a", 100000),
+		listen(inWindow+2, "track-b", 300000),
+	}
+
+	testCases := map[string]struct {
+		userListens  []listens.Record
+		otherListens []listens.Record
+		query        stats.Query
+		expected     []stats.Track
+	}{
+		"RanksByListenCount": {
+			userListens: twoShortOneLong,
+			query:       query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{
+				track("track-a", 2, 200000),
+				track("track-b", 1, 300000),
+			},
+		},
+		"RanksByListenedMs": {
+			userListens: twoShortOneLong,
+			query:       query(stats.OrderByListenedMs, 10),
+			expected: []stats.Track{
+				track("track-b", 1, 300000),
+				track("track-a", 2, 200000),
+			},
+		},
+		"BreaksListenCountTiesOnListenedMsThenTrackID": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-c", 200000),
+				listen(inWindow+1, "track-a", 100000),
+				listen(inWindow+2, "track-b", 200000),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{
+				track("track-b", 1, 200000),
+				track("track-c", 1, 200000),
+				track("track-a", 1, 100000),
+			},
+		},
+		"BreaksListenedMsTiesOnListenCountThenTrackID": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-c", 200000),
+				listen(inWindow+1, "track-a", 100000),
+				listen(inWindow+2, "track-a", 100000),
+				listen(inWindow+3, "track-b", 200000),
+			},
+			query: query(stats.OrderByListenedMs, 10),
+			expected: []stats.Track{
+				track("track-a", 2, 200000),
+				track("track-b", 1, 200000),
+				track("track-c", 1, 200000),
+			},
+		},
+		"IncludesFromAndExcludesTo": {
+			userListens: []listens.Record{
+				listen(from.Unix()-1, "before-from", 100000),
+				listen(from.Unix(), "at-from", 100000),
+				listen(to.Unix()-1, "before-to", 100000),
+				listen(to.Unix(), "at-to", 100000),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{
+				track("at-from", 1, 100000),
+				track("before-to", 1, 100000),
+			},
+		},
+		"LeavesOutOtherUsersListens": {
+			userListens: []listens.Record{listen(inWindow, "track-a", 100000)},
+			otherListens: []listens.Record{
+				listen(inWindow, "track-b", 100000),
+				listen(inWindow+1, "track-b", 100000),
+			},
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{track("track-a", 1, 100000)},
+		},
+		"LeavesOutListensWithoutMediaServerIDs": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-a", 100000),
+				{
+					ListenedAt: inWindow + 1,
+					ArtistName: "Test Artist",
+					TrackName:  "Test Track",
+					DedupeKey:  "name:test artist␟test track",
+				},
+				{
+					ListenedAt:    inWindow + 2,
+					ArtistName:    "Test Artist",
+					TrackName:     "Test Track",
+					MediaServerID: "test-server",
+					DedupeKey:     "name:test artist␟test track",
+				},
+			},
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{track("track-a", 1, 100000)},
+		},
+		"SeparatesSameTrackIDOnTwoServers": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-a", 100000),
+				func() listens.Record {
+					record := listen(inWindow+1, "track-a", 100000)
+					record.MediaServerID = "other-server"
+					record.DedupeKey = "ms:other-server:track-a"
+
+					return record
+				}(),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{
+				func() stats.Track {
+					other := track("track-a", 1, 100000)
+					other.MediaServerID = "other-server"
+
+					return other
+				}(),
+				track("track-a", 1, 100000),
+			},
+		},
+		"ReturnsNamesFromLatestListen": {
+			userListens: []listens.Record{
+				func() listens.Record {
+					record := listen(inWindow+1, "track-a", 100000)
+					record.TrackName = "New Track"
+					record.ArtistName = "New Artist"
+					record.ReleaseName = ""
+
+					return record
+				}(),
+				func() listens.Record {
+					record := listen(inWindow, "track-a", 100000)
+					record.TrackName = "Old Track"
+					record.ArtistName = "Old Artist"
+					record.ReleaseName = "Old Album"
+
+					return record
+				}(),
+			},
+			query: query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{{
+				MediaServerID: "test-server",
+				TrackID:       "track-a",
+				TrackName:     "New Track",
+				ArtistName:    "New Artist",
+				ListenCount:   2,
+				ListenedMs:    200000,
+			}},
+		},
+		"AddsNothingForListenWithoutPlayedTime": {
+			userListens: []listens.Record{
+				listen(inWindow, "track-a", 100000),
+				listen(inWindow+1, "track-a", 0),
+			},
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{track("track-a", 2, 100000)},
+		},
+		"ReturnsAtMostLimit": {
+			userListens: twoShortOneLong,
+			query:       query(stats.OrderByListenCount, 1),
+			expected:    []stats.Track{track("track-a", 2, 200000)},
+		},
+		"ReturnsEmptyWhenNoListens": {
+			query:    query(stats.OrderByListenCount, 10),
+			expected: []stats.Track{},
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = s.Close() })
+
+			userID := storeListens(t, s, "test-user", tc.userListens)
+			storeListens(t, s, "other-user", tc.otherListens)
+
+			actual, err := s.TopTracks(t.Context(), userID, tc.query)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
+// BenchmarkStats times each stats query against a heavy listener: 10 years of 150 listens a
+// day, mixed in with a second user's listens. Run it with make bench and compare it with the
+// budget: a month under 20 ms and a year under 100 ms.
+func BenchmarkStats(b *testing.B) {
+	start := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	s, err := store.Open(b.Context(), filepath.Join(b.TempDir(), "bench.db"))
+	require.NoError(b, err)
+	b.Cleanup(func() { _ = s.Close() })
+
+	userID := seedListens(b, s, "test-user", 1, start, end)
+	seedListens(b, s, "other-user", 2, start, end)
+
+	windows := []struct {
+		name     string
+		from, to time.Time
+	}{
+		{"month", time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC), end.AddDate(0, -1, 0)},
+		{"year", time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), end},
+		{"all time", start, end},
+	}
+
+	for _, window := range windows {
+		for _, orderBy := range []stats.OrderBy{stats.OrderByListenCount, stats.OrderByListenedMs} {
+			query := stats.Query{From: window.from, To: window.to, Limit: 100, OrderBy: orderBy}
+
+			b.Run("tracks/"+window.name+"/"+string(orderBy), func(b *testing.B) {
+				for b.Loop() {
+					_, err := s.TopTracks(b.Context(), userID, query)
+					require.NoError(b, err)
+				}
+			})
+		}
+	}
+}
+
+// seedListens stores 150 listens a day from start to end for the user, through the same path
+// as a real import, and returns the user's id. Track popularity follows a Zipf distribution,
+// so a few tracks get most of the listens, as in a real library.
+func seedListens(
+	b *testing.B,
+	s *store.Store,
+	username string,
+	seed uint64,
+	start, end time.Time,
+) int64 {
+	b.Helper()
+
+	const (
+		listensPerDay = 150
+		tracks        = 20000
+		batchSize     = 1000
+	)
+
+	hash := []byte("hash-" + username)
+	require.NoError(b, s.StoreToken(b.Context(), username, "test-device", hash))
+
+	verified, err := s.TokenForHash(b.Context(), hash)
+	require.NoError(b, err)
+
+	random := rand.New(rand.NewPCG(seed, seed)) //nolint:gosec // repeatable benchmark data
+	popularity := rand.NewZipf(random, 1.1, 1, tracks-1)
+	gap := int64(24 * time.Hour / time.Second / listensPerDay)
+	batch := make([]listens.Record, 0, batchSize)
+
+	for listenedAt := start.Unix(); listenedAt < end.Unix(); listenedAt += gap {
+		trackNumber := popularity.Uint64()
+		itemID := fmt.Sprintf("track-%d", trackNumber)
+
+		record := listens.Record{
+			ListenedAt:         listenedAt,
+			ArtistName:         fmt.Sprintf("Artist %d", trackNumber/20),
+			TrackName:          fmt.Sprintf("Track %d", trackNumber),
+			ReleaseName:        fmt.Sprintf("Album %d", trackNumber/10),
+			DurationMs:         240000,
+			DurationPlayedMs:   int64(150000 + trackNumber%90*1000),
+			MediaServer:        "jellyfin",
+			MediaServerID:      "test-server",
+			MediaServerItemID:  itemID,
+			MediaServerAlbumID: fmt.Sprintf("album-%d", trackNumber/10),
+			Artists: []listens.Artist{{
+				Kind: listens.ArtistKindMediaServer,
+				ID:   fmt.Sprintf("artist-%d", trackNumber/20),
+			}},
+			DedupeKey: "ms:test-server:" + itemID,
+		}
+
+		if random.IntN(10) < 3 {
+			record.MediaServerPlaylistID = fmt.Sprintf("playlist-%d", trackNumber%50)
+		}
+
+		if trackNumber%7 == 0 {
+			record.Artists = append(record.Artists, listens.Artist{
+				Kind: listens.ArtistKindMediaServer,
+				ID:   fmt.Sprintf("featured-%d", trackNumber%300),
+			})
+		}
+
+		batch = append(batch, record)
+		if len(batch) == batchSize {
+			require.NoError(
+				b,
+				s.StoreListens(b.Context(), verified.UserID, verified.TokenID, batch),
+			)
+			batch = batch[:0]
+		}
+	}
+
+	require.NoError(b, s.StoreListens(b.Context(), verified.UserID, verified.TokenID, batch))
+
+	return verified.UserID
+}
+
+// storeListens issues a token for the user, stores the records as theirs and returns the
+// user's id.
+func storeListens(
+	t *testing.T,
+	s *store.Store,
+	username string,
+	records []listens.Record,
+) int64 {
+	t.Helper()
+
+	hash := []byte("hash-" + username)
+	require.NoError(t, s.StoreToken(t.Context(), username, "test-device", hash))
+
+	verified, err := s.TokenForHash(t.Context(), hash)
+	require.NoError(t, err)
+
+	require.NoError(t, s.StoreListens(t.Context(), verified.UserID, verified.TokenID, records))
+
+	return verified.UserID
+}

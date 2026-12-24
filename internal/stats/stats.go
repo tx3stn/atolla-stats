@@ -1,0 +1,77 @@
+// Package stats ranks a user's most played items from their listens.
+package stats
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// OrderBy is what ranks the items.
+type OrderBy string
+
+// The rankings: by number of listens, or by played time.
+const (
+	OrderByListenCount OrderBy = "listenCount"
+	OrderByListenedMs  OrderBy = "listenedMs"
+)
+
+const maxLimit = 100
+
+// Query is the window of listens to rank, how to rank them and how many items to return.
+// From is included and To is excluded.
+type Query struct {
+	From    time.Time
+	To      time.Time
+	Limit   int64
+	OrderBy OrderBy
+}
+
+// Track is a track and how much it was played in the window. AlbumName is nil when the
+// track's latest listen had no release name.
+type Track struct {
+	MediaServerID string
+	TrackID       string
+	TrackName     string
+	ArtistName    string
+	AlbumName     *string
+	ListenCount   int64
+	ListenedMs    int64
+}
+
+// Service ranks listens.
+type Service struct {
+	repo Repository
+}
+
+// NewService returns a Service that reads listens from repo.
+func NewService(repo Repository) Service {
+	return Service{repo: repo}
+}
+
+// TopTracks returns the user's most played tracks in the query's window.
+func (s Service) TopTracks(ctx context.Context, userID int64, query Query) ([]Track, error) {
+	if err := validate(query); err != nil {
+		return nil, err
+	}
+
+	tracks, err := s.repo.TopTracks(ctx, userID, query)
+	if err != nil {
+		return nil, fmt.Errorf("ranking tracks: %w", err)
+	}
+
+	return tracks, nil
+}
+
+func validate(query Query) error {
+	switch {
+	case !query.From.Before(query.To):
+		return ErrInvalidRange
+	case query.Limit < 1 || query.Limit > maxLimit:
+		return ErrInvalidLimit
+	case query.OrderBy != OrderByListenCount && query.OrderBy != OrderByListenedMs:
+		return ErrInvalidOrderBy
+	}
+
+	return nil
+}

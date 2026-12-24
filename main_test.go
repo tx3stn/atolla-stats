@@ -22,6 +22,7 @@ type pathStrings struct {
 	tokens                    string
 	listenbrainzValidateToken string
 	listenbrainzSubmitListens string
+	statsTracks               string
 }
 
 const (
@@ -33,6 +34,7 @@ var paths = pathStrings{
 	tokens:                    "/tokens",
 	listenbrainzValidateToken: "/listenbrainz/1/validate-token",
 	listenbrainzSubmitListens: "/listenbrainz/1/submit-listens",
+	statsTracks:               "/stats/tracks",
 }
 
 //nolint:maintidx
@@ -449,6 +451,60 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusUnauthorized,
 			expectedContentType: "application/json",
 		},
+		"StatsTracksReturnsOKWhenNoListens": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"StatsTracksReturnsInvalidTokenWhenTokenMissing": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsTracksReturnsInvalidTokenWhenFromMalformedAndTokenMissing": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=last-month&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsTracksReturnsInvalidRangeWhenFromNotBeforeTo": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=2011-01-01T00:00:00Z&to=2010-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsTracksReturnsInvalidRangeWhenFromMalformed": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=last-month&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsTracksReturnsInvalidLimitWhenLimitTooHigh": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=101&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsTracksReturnsInvalidOrderByWhenOrderByMissing": {
+			method: http.MethodGet,
+			path: paths.statsTracks + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
 	}
 
 	for name, tc := range testCases {
@@ -600,6 +656,132 @@ func TestTokensLifecycle(t *testing.T) {
 
 	status, _ = send(t, client, http.MethodDelete, baseURL+paths.tokens+"/1", adminToken, "")
 	assert.Equal(t, http.StatusNotFound, status)
+}
+
+// TestStatsTracks has its own service, so the listens TestEndpoints submits in parallel don't
+// change the ranking.
+func TestStatsTracks(t *testing.T) {
+	t.Parallel()
+
+	client := &http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}
+	baseURL := startService(t, client, "29102")
+	deviceToken := issueDeviceToken(t, baseURL, client, "test-device")
+
+	status, _ := send(
+		t,
+		client,
+		http.MethodPost,
+		baseURL+paths.listenbrainzSubmitListens,
+		deviceToken,
+		`{
+			"listen_type": "import",
+			"payload": [
+				{
+					"listened_at": 1762000000,
+					"track_metadata": {
+						"artist_name": "Test Artist",
+						"track_name": "Test Track",
+						"release_name": "Test Album",
+						"additional_info": {
+							"duration_played_ms": 200000,
+							"media_server": "jellyfin",
+							"media_server_id": "test-server",
+							"media_server_item_id": "track-a"
+						}
+					}
+				},
+				{
+					"listened_at": 1762000300,
+					"track_metadata": {
+						"artist_name": "Test Artist",
+						"track_name": "Test Track",
+						"release_name": "Test Album",
+						"additional_info": {
+							"duration_played_ms": 200000,
+							"media_server": "jellyfin",
+							"media_server_id": "test-server",
+							"media_server_item_id": "track-a"
+						}
+					}
+				},
+				{
+					"listened_at": 1762000600,
+					"track_metadata": {
+						"artist_name": "Other Artist",
+						"track_name": "Other Track",
+						"additional_info": {
+							"duration_played_ms": 500000,
+							"media_server": "jellyfin",
+							"media_server_id": "test-server",
+							"media_server_item_id": "track-b"
+						}
+					}
+				},
+				{
+					"listened_at": 1762000900,
+					"track_metadata": {
+						"artist_name": "Test Artist",
+						"track_name": "Test Track"
+					}
+				}
+			]
+		}`,
+	)
+	require.Equal(t, http.StatusOK, status)
+
+	trackA := `{
+		"mediaServerId": "test-server",
+		"trackId": "track-a",
+		"trackName": "Test Track",
+		"artistName": "Test Artist",
+		"albumName": "Test Album",
+		"listenCount": 2,
+		"listenedMs": 400000
+	}`
+	trackB := `{
+		"mediaServerId": "test-server",
+		"trackId": "track-b",
+		"trackName": "Other Track",
+		"artistName": "Other Artist",
+		"albumName": null,
+		"listenCount": 1,
+		"listenedMs": 500000
+	}`
+
+	testCases := map[string]struct {
+		orderBy      string
+		expectedBody string
+	}{
+		"RanksByListenCount": {
+			orderBy:      "listenCount",
+			expectedBody: `{"tracks": [` + trackA + `,` + trackB + `]}`,
+		},
+		"RanksByListenedMs": {
+			orderBy:      "listenedMs",
+			expectedBody: `{"tracks": [` + trackB + `,` + trackA + `]}`,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			status, body := send(
+				t,
+				client,
+				http.MethodGet,
+				baseURL+paths.statsTracks+"?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z"+
+					"&limit=10&orderBy="+tc.orderBy,
+				deviceToken,
+				"",
+			)
+
+			assert.Equal(t, http.StatusOK, status)
+			assert.JSONEq(t, tc.expectedBody, body)
+		})
+	}
 }
 
 // send makes a request with a `Token <token>` Authorization header and returns the status
