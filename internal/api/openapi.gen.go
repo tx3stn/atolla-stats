@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -58,6 +59,9 @@ func (e HealthStatus) Valid() bool {
 const (
 	ProblemCodeInternal          ProblemCode = "internal"
 	ProblemCodeInvalidDeviceName ProblemCode = "invalid_device_name"
+	ProblemCodeInvalidLimit      ProblemCode = "invalid_limit"
+	ProblemCodeInvalidOrderBy    ProblemCode = "invalid_order_by"
+	ProblemCodeInvalidRange      ProblemCode = "invalid_range"
 	ProblemCodeInvalidToken      ProblemCode = "invalid_token"
 	ProblemCodeInvalidTokenId    ProblemCode = "invalid_token_id"
 	ProblemCodeInvalidUsername   ProblemCode = "invalid_username"
@@ -72,6 +76,12 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeInternal:
 		return true
 	case ProblemCodeInvalidDeviceName:
+		return true
+	case ProblemCodeInvalidLimit:
+		return true
+	case ProblemCodeInvalidOrderBy:
+		return true
+	case ProblemCodeInvalidRange:
 		return true
 	case ProblemCodeInvalidToken:
 		return true
@@ -153,6 +163,42 @@ func (e ValidateTokenResponseMessage) Valid() bool {
 	case ValidateTokenResponseMessageTokenInvalid:
 		return true
 	case ValidateTokenResponseMessageTokenValid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderBy.
+const (
+	OrderByListenCount OrderBy = "listenCount"
+	OrderByListenedMs  OrderBy = "listenedMs"
+)
+
+// Valid indicates whether the value is a known member of the OrderBy enum.
+func (e OrderBy) Valid() bool {
+	switch e {
+	case OrderByListenCount:
+		return true
+	case OrderByListenedMs:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetStatsTracksParamsOrderBy.
+const (
+	GetStatsTracksParamsOrderByListenCount GetStatsTracksParamsOrderBy = "listenCount"
+	GetStatsTracksParamsOrderByListenedMs  GetStatsTracksParamsOrderBy = "listenedMs"
+)
+
+// Valid indicates whether the value is a known member of the GetStatsTracksParamsOrderBy enum.
+func (e GetStatsTracksParamsOrderBy) Valid() bool {
+	switch e {
+	case GetStatsTracksParamsOrderByListenCount:
+		return true
+	case GetStatsTracksParamsOrderByListenedMs:
 		return true
 	default:
 		return false
@@ -467,6 +513,51 @@ type TrackMetadata struct {
 	AdditionalProperties map[string]any `json:"-"`
 }
 
+// TrackStat A track and how much it was played in the window.
+//
+// Examples: {"albumName":null,"artistName":"Test Artist","listenCount":12,"listenedMs":2580000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","trackId":"8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a","trackName":"Test Track"}
+type TrackStat struct {
+	// AlbumName Null when the latest listen had no `release_name`.
+	//
+	// Examples: Test Album
+	AlbumName *string `json:"albumName"`
+
+	// ArtistName The artist credit as sent, which can name more than one artist.
+	//
+	// Examples: Test Artist
+	ArtistName string `json:"artistName"`
+
+	// ListenCount Examples: 12
+	ListenCount int64 `json:"listenCount"`
+
+	// ListenedMs The total of the listens' `duration_played_ms`. A listen sent without a played
+	// duration adds nothing.
+	//
+	//
+	// Examples: 2580000
+	ListenedMs int64 `json:"listenedMs"`
+
+	// MediaServerId The `media_server_id` the listens were sent with.
+	//
+	// Examples: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+	MediaServerId string `json:"mediaServerId"`
+
+	// TrackId The track's id on the media server, sent as `media_server_item_id`.
+	//
+	// Examples: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+	TrackId string `json:"trackId"`
+
+	// TrackName Examples: Test Track
+	TrackName string `json:"trackName"`
+}
+
+// TrackStatList The most played tracks, in `orderBy` order.
+//
+// Examples: {"tracks":[{"albumName":"Test Album","artistName":"Test Artist","listenCount":12,"listenedMs":2580000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","trackId":"8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a","trackName":"Test Track"}]}
+type TrackStatList struct {
+	Tracks []TrackStat `json:"tracks"`
+}
+
 // ValidateTokenResponse Whether a device token is valid, in ListenBrainz's shape.
 //
 // Examples: {"code":200,"message":"Token valid.","user_name":"test-user","valid":true}
@@ -496,16 +587,57 @@ type ValidateTokenResponseCode int32
 // ValidateTokenResponseMessage Examples: Token valid.
 type ValidateTokenResponseMessage string
 
+// From Examples: 2026-10-31T23:00:00Z
+type From = time.Time
+
+// Limit Examples: 10
+type Limit = int64
+
+// OrderBy Examples: listenCount
+type OrderBy string
+
+// To Examples: 2026-11-30T23:00:00Z
+type To = time.Time
+
 // AdminUnauthorized RFC 9457 problem details, served as `application/problem+json`.
 //
 // Examples: {"code":"invalid_token","status":401,"title":"invalid token"}
 type AdminUnauthorized = Problem
+
+// DeviceUnauthorized RFC 9457 problem details, served as `application/problem+json`.
+//
+// Examples: {"code":"invalid_token","status":401,"title":"invalid token"}
+type DeviceUnauthorized = Problem
+
+// InvalidStatsQuery RFC 9457 problem details, served as `application/problem+json`.
+//
+// Examples: {"code":"invalid_token","status":401,"title":"invalid token"}
+type InvalidStatsQuery = Problem
 
 // adminTokenContextKey is the context key for adminToken security scheme
 type adminTokenContextKey string
 
 // deviceTokenContextKey is the context key for deviceToken security scheme
 type deviceTokenContextKey string
+
+// GetStatsTracksParams defines parameters for GetStatsTracks.
+type GetStatsTracksParams struct {
+	// From The start of the window, included. Send a full timestamp: a bare date is read as UTC
+	// midnight.
+	From From `form:"from" json:"from"`
+
+	// To The end of the window, excluded. It must be after `from`.
+	To To `form:"to" json:"to"`
+
+	// Limit How many items to return at most.
+	Limit Limit `form:"limit" json:"limit"`
+
+	// OrderBy What ranks the items. Ties are broken by the other one, then by the ids.
+	OrderBy GetStatsTracksParamsOrderBy `form:"orderBy" json:"orderBy"`
+}
+
+// GetStatsTracksParamsOrderBy defines parameters for GetStatsTracks.
+type GetStatsTracksParamsOrderBy string
 
 // PostSubmitListensJSONRequestBody defines body for PostSubmitListens for application/json ContentType.
 type PostSubmitListensJSONRequestBody = SubmitListensRequest
@@ -1067,6 +1199,9 @@ type ServerInterface interface {
 	// GetValidateToken Check a device token
 	// (GET /listenbrainz/1/validate-token)
 	GetValidateToken(w http.ResponseWriter, r *http.Request)
+	// GetStatsTracks List the most played tracks
+	// (GET /stats/tracks)
+	GetStatsTracks(w http.ResponseWriter, r *http.Request, params GetStatsTracksParams)
 	// GetTokens List device tokens
 	// (GET /tokens)
 	GetTokens(w http.ResponseWriter, r *http.Request)
@@ -1132,6 +1267,84 @@ func (siw *ServerInterfaceWrapper) GetValidateToken(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetValidateToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatsTracks operation middleware
+func (siw *ServerInterfaceWrapper) GetStatsTracks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetStatsTracksParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "orderBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "orderBy", r.URL.Query(), &params.OrderBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "orderBy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderBy", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatsTracks(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1339,11 +1552,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/tokens/{id}", wrapper.DeleteToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/listenbrainz/1/validate-token", wrapper.GetValidateToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/listenbrainz/1/submit-listens", wrapper.PostSubmitListens)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/stats/tracks", wrapper.GetStatsTracks)
 
 	return m
 }
 
 type AdminUnauthorizedApplicationProblemPlusJSONResponse Problem
+
+type DeviceUnauthorizedApplicationProblemPlusJSONResponse Problem
+
+type InvalidStatsQueryApplicationProblemPlusJSONResponse Problem
 
 type GetHealthzRequestObject struct {
 }
@@ -1474,6 +1692,74 @@ func (response GetValidateToken500JSONResponse) VisitGetValidateTokenResponse(w 
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsTracksRequestObject struct {
+	Params GetStatsTracksParams
+}
+
+type GetStatsTracksResponseObject interface {
+	VisitGetStatsTracksResponse(w http.ResponseWriter) error
+}
+
+type GetStatsTracks200JSONResponse TrackStatList
+
+func (response GetStatsTracks200JSONResponse) VisitGetStatsTracksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsTracks400ApplicationProblemPlusJSONResponse struct {
+	InvalidStatsQueryApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsTracks400ApplicationProblemPlusJSONResponse) VisitGetStatsTracksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidStatsQueryApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsTracks401ApplicationProblemPlusJSONResponse struct {
+	DeviceUnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsTracks401ApplicationProblemPlusJSONResponse) VisitGetStatsTracksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.DeviceUnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsTracks500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetStatsTracks500ApplicationProblemPlusJSONResponse) VisitGetStatsTracksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
@@ -1681,6 +1967,9 @@ type StrictServerInterface interface {
 	// GetValidateToken Check a device token
 	// (GET /listenbrainz/1/validate-token)
 	GetValidateToken(ctx context.Context, request GetValidateTokenRequestObject) (GetValidateTokenResponseObject, error)
+	// GetStatsTracks List the most played tracks
+	// (GET /stats/tracks)
+	GetStatsTracks(ctx context.Context, request GetStatsTracksRequestObject) (GetStatsTracksResponseObject, error)
 	// GetTokens List device tokens
 	// (GET /tokens)
 	GetTokens(ctx context.Context, request GetTokensRequestObject) (GetTokensResponseObject, error)
@@ -1806,6 +2095,32 @@ func (sh *strictHandler) GetValidateToken(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetValidateTokenResponseObject); ok {
 		if err := validResponse.VisitGetValidateTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatsTracks operation middleware
+func (sh *strictHandler) GetStatsTracks(w http.ResponseWriter, r *http.Request, params GetStatsTracksParams) {
+	var request GetStatsTracksRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatsTracks(ctx, request.(GetStatsTracksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatsTracks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatsTracksResponseObject); ok {
+		if err := validResponse.VisitGetStatsTracksResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

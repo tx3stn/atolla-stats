@@ -40,6 +40,8 @@ tags:
     description: Whether the server is running.
   - name: listenbrainz
     description: ListenBrainz-compatible routes. Point clients at `/listenbrainz`.
+  - name: stats
+    description: The device token user's most played items, counted from listens with media server ids.
   - name: tokens
     description: Device tokens for submitting listens.
 
@@ -257,6 +259,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListenBrainzError'
 
+  /stats/tracks:
+    get:
+      operationId: getStatsTracks
+      tags:
+        - stats
+      summary: List the most played tracks
+      description: |
+        Ranks the tracks played from `from` up to `to`. A track is identified by its media server
+        and its id there, and its names come from its latest listen.
+      security:
+        - deviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/OrderBy'
+      responses:
+        '200':
+          description: The ranked tracks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackStatList'
+        '400':
+          $ref: '#/components/responses/InvalidStatsQuery'
+        '401':
+          $ref: '#/components/responses/DeviceUnauthorized'
+        '500':
+          description: The server failed to rank the tracks.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     adminToken:
@@ -270,9 +306,74 @@ components:
       name: Authorization
       description: A device token from `POST /tokens`, sent as `Token <token>`.
 
+  parameters:
+    From:
+      name: from
+      in: query
+      required: true
+      description: |
+        The start of the window, included. Send a full timestamp: a bare date is read as UTC
+        midnight.
+      schema:
+        type: string
+        format: date-time
+        maxLength: 35
+        examples:
+          - '2026-10-31T23:00:00Z'
+    To:
+      name: to
+      in: query
+      required: true
+      description: The end of the window, excluded. It must be after `from`.
+      schema:
+        type: string
+        format: date-time
+        maxLength: 35
+        examples:
+          - '2026-11-30T23:00:00Z'
+    Limit:
+      name: limit
+      in: query
+      required: true
+      description: How many items to return at most.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 100
+        examples:
+          - 10
+    OrderBy:
+      name: orderBy
+      in: query
+      required: true
+      description: |
+        What ranks the items. Ties are broken by the other one, then by the ids.
+      schema:
+        type: string
+        enum:
+          - listenCount
+          - listenedMs
+        examples:
+          - listenCount
+
   responses:
     AdminUnauthorized:
       description: The admin token is missing or wrong.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DeviceUnauthorized:
+      description: No device token was sent, or this server never issued it.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidStatsQuery:
+      description: |
+        A query parameter is missing or invalid. `invalid_range` covers `from` and `to`,
+        including a `from` that isn't before `to`.
       content:
         application/problem+json:
           schema:
@@ -838,6 +939,108 @@ components:
           examples:
             - 0
 
+    TrackStatList:
+      type: object
+      description: The most played tracks, in `orderBy` order.
+      required:
+        - tracks
+      additionalProperties: false
+      examples:
+        - tracks:
+            - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+              trackId: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+              trackName: Test Track
+              artistName: Test Artist
+              albumName: Test Album
+              listenCount: 12
+              listenedMs: 2580000
+      properties:
+        tracks:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/TrackStat'
+
+    TrackStat:
+      type: object
+      description: A track and how much it was played in the window.
+      required:
+        - mediaServerId
+        - trackId
+        - trackName
+        - artistName
+        - albumName
+        - listenCount
+        - listenedMs
+      additionalProperties: false
+      examples:
+        - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          trackId: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+          trackName: Test Track
+          artistName: Test Artist
+          albumName: null
+          listenCount: 12
+          listenedMs: 2580000
+      properties:
+        mediaServerId:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The `media_server_id` the listens were sent with.
+          examples:
+            - 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+        trackId:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The track's id on the media server, sent as `media_server_item_id`.
+          examples:
+            - 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+        trackName:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          examples:
+            - Test Track
+        artistName:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The artist credit as sent, which can name more than one artist.
+          examples:
+            - Test Artist
+        albumName:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type:
+            - string
+            - 'null'
+          description: Null when the latest listen had no `release_name`.
+          examples:
+            - Test Album
+        listenCount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          examples:
+            - 12
+        listenedMs:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: |
+            The total of the listens' `duration_played_ms`. A listen sent without a played
+            duration adds nothing.
+          examples:
+            - 2580000
+
     Problem:
       type: object
       description: RFC 9457 problem details, served as `application/problem+json`.
@@ -857,6 +1060,9 @@ components:
           enum:
             - internal
             - invalid_device_name
+            - invalid_limit
+            - invalid_order_by
+            - invalid_range
             - invalid_token
             - invalid_token_id
             - invalid_username
