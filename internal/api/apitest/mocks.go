@@ -626,6 +626,80 @@ func (_c *MockStatsReader_TopAlbums_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
+// TopArtists provides a mock function for the type MockStatsReader
+func (_mock *MockStatsReader) TopArtists(ctx context.Context, userID int64, query stats.Query) ([]stats.Artist, error) {
+	ret := _mock.Called(ctx, userID, query)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TopArtists")
+	}
+
+	var r0 []stats.Artist
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, stats.Query) ([]stats.Artist, error)); ok {
+		return returnFunc(ctx, userID, query)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, stats.Query) []stats.Artist); ok {
+		r0 = returnFunc(ctx, userID, query)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]stats.Artist)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, stats.Query) error); ok {
+		r1 = returnFunc(ctx, userID, query)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStatsReader_TopArtists_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TopArtists'
+type MockStatsReader_TopArtists_Call struct {
+	*mock.Call
+}
+
+// TopArtists is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - query stats.Query
+func (_e *MockStatsReader_Expecter) TopArtists(ctx any, userID any, query any) *MockStatsReader_TopArtists_Call {
+	return &MockStatsReader_TopArtists_Call{Call: _e.mock.On("TopArtists", ctx, userID, query)}
+}
+
+func (_c *MockStatsReader_TopArtists_Call) Run(run func(ctx context.Context, userID int64, query stats.Query)) *MockStatsReader_TopArtists_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 stats.Query
+		if args[2] != nil {
+			arg2 = args[2].(stats.Query)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStatsReader_TopArtists_Call) Return(artists []stats.Artist, err error) *MockStatsReader_TopArtists_Call {
+	_c.Call.Return(artists, err)
+	return _c
+}
+
+func (_c *MockStatsReader_TopArtists_Call) RunAndReturn(run func(ctx context.Context, userID int64, query stats.Query) ([]stats.Artist, error)) *MockStatsReader_TopArtists_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // TopTracks provides a mock function for the type MockStatsReader
 func (_mock *MockStatsReader) TopTracks(ctx context.Context, userID int64, query stats.Query) ([]stats.Track, error) {
 	ret := _mock.Called(ctx, userID, query)

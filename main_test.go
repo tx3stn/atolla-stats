@@ -23,6 +23,7 @@ type pathStrings struct {
 	listenbrainzValidateToken string
 	listenbrainzSubmitListens string
 	statsAlbums               string
+	statsArtists              string
 	statsTracks               string
 }
 
@@ -36,6 +37,7 @@ var paths = pathStrings{
 	listenbrainzValidateToken: "/listenbrainz/1/validate-token",
 	listenbrainzSubmitListens: "/listenbrainz/1/submit-listens",
 	statsAlbums:               "/stats/albums",
+	statsArtists:              "/stats/artists",
 	statsTracks:               "/stats/tracks",
 }
 
@@ -530,6 +532,29 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/problem+json",
 		},
+		"StatsArtistsReturnsOKWhenNoListens": {
+			method: http.MethodGet,
+			path: paths.statsArtists + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"StatsArtistsReturnsInvalidTokenWhenTokenMissing": {
+			method: http.MethodGet,
+			path: paths.statsArtists + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsArtistsReturnsInvalidOrderByWhenOrderByUnknown": {
+			method: http.MethodGet,
+			path: paths.statsArtists + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=plays",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
 	}
 
 	for name, tc := range testCases {
@@ -714,7 +739,9 @@ func TestStats(t *testing.T) {
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
 							"media_server_item_id": "track-a",
-							"media_server_album_id": "album-a"
+							"media_server_album_id": "album-a",
+							"media_server_artist_ids": ["artist-a"],
+							"media_server_album_artist_ids": ["album-artist"]
 						}
 					}
 				},
@@ -729,7 +756,8 @@ func TestStats(t *testing.T) {
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
 							"media_server_item_id": "track-a",
-							"media_server_album_id": "album-a"
+							"media_server_album_id": "album-a",
+							"media_server_artist_ids": ["artist-a"]
 						}
 					}
 				},
@@ -743,7 +771,8 @@ func TestStats(t *testing.T) {
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
 							"media_server_item_id": "track-b",
-							"media_server_album_id": "album-b"
+							"media_server_album_id": "album-b",
+							"media_server_artist_ids": ["artist-b"]
 						}
 					}
 				},
@@ -765,7 +794,8 @@ func TestStats(t *testing.T) {
 							"media_server": "jellyfin",
 							"media_server_id": "test-server",
 							"media_server_item_id": "track-c",
-							"media_server_album_id": "album-a"
+							"media_server_album_id": "album-a",
+							"media_server_artist_ids": ["artist-a", "artist-b"]
 						}
 					}
 				}
@@ -815,6 +845,18 @@ func TestStats(t *testing.T) {
 		"listenCount": 1,
 		"listenedMs": 500000
 	}`
+	artistA := `{
+		"mediaServerId": "test-server",
+		"artistId": "artist-a",
+		"listenCount": 3,
+		"listenedMs": 450000
+	}`
+	artistB := `{
+		"mediaServerId": "test-server",
+		"artistId": "artist-b",
+		"listenCount": 2,
+		"listenedMs": 550000
+	}`
 	window := "?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z&limit=10"
 
 	testCases := map[string]struct {
@@ -836,6 +878,14 @@ func TestStats(t *testing.T) {
 		"StatsAlbumsRanksByListenedMs": {
 			path:         paths.statsAlbums + window + "&orderBy=listenedMs",
 			expectedBody: `{"albums": [` + albumB + `,` + albumA + `]}`,
+		},
+		"StatsArtistsRanksByListenCount": {
+			path:         paths.statsArtists + window + "&orderBy=listenCount",
+			expectedBody: `{"artists": [` + artistA + `,` + artistB + `]}`,
+		},
+		"StatsArtistsRanksByListenedMs": {
+			path:         paths.statsArtists + window + "&orderBy=listenedMs",
+			expectedBody: `{"artists": [` + artistB + `,` + artistA + `]}`,
 		},
 	}
 

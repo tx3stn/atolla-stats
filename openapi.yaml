@@ -328,6 +328,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /stats/artists:
+    get:
+      operationId: getStatsArtists
+      tags:
+        - stats
+      summary: List the most played artists
+      description: |
+        Ranks the artists played from `from` up to `to`. A listen counts in full for each id
+        in its `media_server_artist_ids`, so a track with two artists counts for both. An artist
+        is identified by its media server and its id there. Artist names aren't stored, so look
+        them up by id.
+      security:
+        - deviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/OrderBy'
+      responses:
+        '200':
+          description: The ranked artists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtistStatsList'
+        '400':
+          $ref: '#/components/responses/InvalidStatsQuery'
+        '401':
+          $ref: '#/components/responses/DeviceUnauthorized'
+        '500':
+          description: The server failed to rank the artists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     adminToken:
@@ -1098,6 +1134,55 @@ components:
             - 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
         albumName:
           $ref: '#/components/schemas/AlbumName'
+        listenCount:
+          $ref: '#/components/schemas/ListenCount'
+        listenedMs:
+          $ref: '#/components/schemas/ListenedMs'
+
+    ArtistStatsList:
+      type: object
+      description: The most played artists, in `orderBy` order.
+      required:
+        - artists
+      additionalProperties: false
+      examples:
+        - artists:
+            - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+              artistId: 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+              listenCount: 54
+              listenedMs: 11880000
+      properties:
+        artists:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ArtistStat'
+
+    ArtistStat:
+      type: object
+      description: An artist and how much their tracks were played in the window.
+      required:
+        - mediaServerId
+        - artistId
+        - listenCount
+        - listenedMs
+      additionalProperties: false
+      examples:
+        - mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          artistId: 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+          listenCount: 54
+          listenedMs: 11880000
+      properties:
+        mediaServerId:
+          $ref: '#/components/schemas/MediaServerId'
+        artistId:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          description: The artist's id on the media server, from `media_server_artist_ids`.
+          examples:
+            - 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
         listenCount:
           $ref: '#/components/schemas/ListenCount'
         listenedMs:

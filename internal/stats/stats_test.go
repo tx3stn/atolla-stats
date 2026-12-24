@@ -219,3 +219,78 @@ func TestServiceTopAlbums(t *testing.T) {
 		})
 	}
 }
+
+// TestServiceTopArtists checks TopArtists validates its query. TestServiceTopTracks covers
+// each rule, because both use the same checks.
+func TestServiceTopArtists(t *testing.T) {
+	t.Parallel()
+
+	valid := stats.Query{
+		From:    time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC),
+		To:      time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC),
+		Limit:   10,
+		OrderBy: stats.OrderByListenCount,
+	}
+	artists := []stats.Artist{{
+		MediaServerID: "test-server",
+		ArtistID:      "test-artist",
+		ListenCount:   5,
+		ListenedMs:    1000000,
+	}}
+	ranking := func(
+		result []stats.Artist,
+		err error,
+	) func(t *testing.T) *statstest.MockRepository {
+		return func(t *testing.T) *statstest.MockRepository {
+			t.Helper()
+
+			m := statstest.NewMockRepository(t)
+			m.EXPECT().TopArtists(mock.Anything, userID, valid).Return(result, err).Once()
+
+			return m
+		}
+	}
+
+	testCases := map[string]struct {
+		query         stats.Query
+		repo          func(t *testing.T) *statstest.MockRepository
+		expected      []stats.Artist
+		expectedError error
+	}{
+		"ReturnsArtistsWhenQueryValid": {
+			query:    valid,
+			repo:     ranking(artists, nil),
+			expected: artists,
+		},
+		"ReturnsInvalidRangeWhenFromEqualsTo": {
+			query: stats.Query{
+				From:    valid.From,
+				To:      valid.From,
+				Limit:   10,
+				OrderBy: stats.OrderByListenCount,
+			},
+			repo: func(t *testing.T) *statstest.MockRepository {
+				t.Helper()
+
+				return statstest.NewMockRepository(t)
+			},
+			expectedError: stats.ErrInvalidRange,
+		},
+		"ReturnsErrorWhenRepositoryFails": {
+			query:         valid,
+			repo:          ranking(nil, errStore),
+			expectedError: errStore,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			actual, err := stats.NewService(tc.repo(t)).TopArtists(t.Context(), userID, tc.query)
+
+			require.ErrorIs(t, err, tc.expectedError)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}

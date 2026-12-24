@@ -394,6 +394,66 @@ func toAlbum(row statsstore.TopAlbumsByListenCountRow) stats.Album {
 	return album
 }
 
+// TopArtists returns the user's track artists played from query.From up to query.To, ranked by
+// query.OrderBy. Only listens with media server ids are counted, and a listen counts for each
+// of its track artists.
+//
+//nolint:dupl // sqlc generates separate types for each query
+func (s *Store) TopArtists(
+	ctx context.Context,
+	userID int64,
+	query stats.Query,
+) ([]stats.Artist, error) {
+	params := statsstore.TopArtistsByListenCountParams{
+		UserID:   userID,
+		FromUnix: query.From.Unix(),
+		ToUnix:   query.To.Unix(),
+		RowLimit: query.Limit,
+	}
+
+	switch query.OrderBy {
+	case stats.OrderByListenCount:
+		rows, err := s.queries.TopArtistsByListenCount(ctx, params)
+		if err != nil {
+			return nil, fmt.Errorf("ranking artists by listen count: %w", err)
+		}
+
+		artists := make([]stats.Artist, 0, len(rows))
+		for _, row := range rows {
+			artists = append(artists, toArtist(row))
+		}
+
+		return artists, nil
+	case stats.OrderByListenedMs:
+		rows, err := s.queries.TopArtistsByListenedMs(
+			ctx,
+			statsstore.TopArtistsByListenedMsParams(params),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("ranking artists by listened ms: %w", err)
+		}
+
+		artists := make([]stats.Artist, 0, len(rows))
+		for _, row := range rows {
+			artists = append(artists, toArtist(statsstore.TopArtistsByListenCountRow(row)))
+		}
+
+		return artists, nil
+	}
+
+	return nil, stats.ErrInvalidOrderBy
+}
+
+// toArtist converts a row from either artists query. They select the same columns.
+func toArtist(row statsstore.TopArtistsByListenCountRow) stats.Artist {
+	return stats.Artist{
+		MediaServerID: row.MediaServerID.String,
+		ArtistID:      row.ArtistID,
+		ListenCount:   row.ListenCount,
+		ListenedMs:    row.ListenedMs,
+	}
+}
+
 // nullString stores an empty string, which means the key wasn't sent, as NULL.
 func nullString(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: s != ""}

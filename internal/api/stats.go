@@ -110,6 +110,54 @@ func (h handler) GetStatsAlbums(
 	return response, nil
 }
 
+// GetStatsArtists handles GET /stats/artists.
+func (h handler) GetStatsArtists(
+	ctx context.Context,
+	request GetStatsArtistsRequestObject,
+) (GetStatsArtistsResponseObject, error) {
+	auth := ctx.Value(deviceAuthKey{}).(deviceAuth) //nolint:forcetypeassert // set by deviceToken
+
+	if problem, ok := deviceUnauthorized(auth.err); ok {
+		return GetStatsArtists401ApplicationProblemPlusJSONResponse{
+			DeviceUnauthorizedApplicationProblemPlusJSONResponse(problem),
+		}, nil
+	}
+
+	if auth.err != nil {
+		return nil, fmt.Errorf("verifying token: %w", auth.err)
+	}
+
+	artists, err := h.stats.TopArtists(ctx, auth.verified.UserID, stats.Query{
+		From:    request.Params.From,
+		To:      request.Params.To,
+		Limit:   request.Params.Limit,
+		OrderBy: stats.OrderBy(request.Params.OrderBy),
+	})
+
+	var queryErr stats.Error
+
+	switch {
+	case errors.As(err, &queryErr):
+		return GetStatsArtists400ApplicationProblemPlusJSONResponse{
+			InvalidStatsQueryApplicationProblemPlusJSONResponse(statsProblem(queryErr)),
+		}, nil
+	case err != nil:
+		return nil, fmt.Errorf("ranking artists: %w", err)
+	}
+
+	response := GetStatsArtists200JSONResponse{Artists: make([]ArtistStat, 0, len(artists))}
+	for _, artist := range artists {
+		response.Artists = append(response.Artists, ArtistStat{
+			MediaServerId: artist.MediaServerID,
+			ArtistId:      artist.ArtistID,
+			ListenCount:   artist.ListenCount,
+			ListenedMs:    artist.ListenedMs,
+		})
+	}
+
+	return response, nil
+}
+
 // invalidStatsParameter answers a stats query parameter that's missing or doesn't parse,
 // once the device token checks out.
 func invalidStatsParameter(

@@ -49,6 +49,15 @@ type Album struct {
 	ListenedMs    int64
 }
 
+// Artist is a track artist and how much their tracks were played in the window. A listen with
+// two artists counts in full for each.
+type Artist struct {
+	MediaServerID string
+	ArtistID      string
+	ListenCount   int64
+	ListenedMs    int64
+}
+
 // Service ranks listens.
 type Service struct {
 	repo Repository
@@ -85,6 +94,20 @@ func (s Service) TopAlbums(ctx context.Context, userID int64, query Query) ([]Al
 	}
 
 	return albums, nil
+}
+
+// TopArtists returns the user's most played track artists in the query's window.
+func (s Service) TopArtists(ctx context.Context, userID int64, query Query) ([]Artist, error) {
+	if err := validate(query); err != nil {
+		return nil, err
+	}
+
+	artists, err := s.repo.TopArtists(ctx, userID, query)
+	if err != nil {
+		return nil, fmt.Errorf("ranking artists: %w", err)
+	}
+
+	return artists, nil
 }
 
 func validate(query Query) error {
