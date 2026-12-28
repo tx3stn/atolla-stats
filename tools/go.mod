@@ -1,6 +1,6 @@
 module github.com/tx3stn/atolla-stats/tools
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/daveshanley/vacuum
@@ -160,7 +160,7 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
 	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
