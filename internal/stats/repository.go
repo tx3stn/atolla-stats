@@ -2,8 +2,11 @@ package stats
 
 import "context"
 
-// Repository reads ranked items from the user's listens.
+// Repository reads the user's listens and ranks items from them.
 type Repository interface {
+	// Listens returns the user's listens with media server and track ids in the query's
+	// window, in query.OrderBy order.
+	Listens(ctx context.Context, userID int64, query ListensQuery) ([]Listen, error)
 	// TopAlbums returns the user's albums played in the query's window, ranked by
 	// query.OrderBy, counting only listens with media server and album ids.
 	TopAlbums(ctx context.Context, userID int64, query Query) ([]Album, error)

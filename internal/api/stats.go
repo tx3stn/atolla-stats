@@ -292,3 +292,57 @@ func deviceUnauthorized(err error) (Problem, bool) {
 
 	return Problem{}, false
 }
+
+// GetStatsListens handles GET /stats/listens.
+func (h handler) GetStatsListens(
+	ctx context.Context,
+	request GetStatsListensRequestObject,
+) (GetStatsListensResponseObject, error) {
+	auth := ctx.Value(deviceAuthKey{}).(deviceAuth) //nolint:forcetypeassert // set by deviceToken
+
+	if problem, ok := deviceUnauthorized(auth.err); ok {
+		return GetStatsListens401ApplicationProblemPlusJSONResponse{
+			DeviceUnauthorizedApplicationProblemPlusJSONResponse(problem),
+		}, nil
+	}
+
+	if auth.err != nil {
+		return nil, fmt.Errorf("verifying token: %w", auth.err)
+	}
+
+	listens, err := h.stats.Listens(ctx, auth.verified.UserID, stats.ListensQuery{
+		From:    request.Params.From,
+		To:      request.Params.To,
+		Limit:   request.Params.Limit,
+		OrderBy: stats.ListenOrder(request.Params.OrderBy),
+	})
+
+	var queryErr stats.Error
+
+	switch {
+	case errors.As(err, &queryErr):
+		return GetStatsListens400ApplicationProblemPlusJSONResponse{
+			InvalidStatsQueryApplicationProblemPlusJSONResponse(statsProblem(queryErr)),
+		}, nil
+	case err != nil:
+		return nil, fmt.Errorf("listing listens: %w", err)
+	}
+
+	response := GetStatsListens200JSONResponse{Listens: make([]StoredListen, 0, len(listens))}
+	for _, listen := range listens {
+		response.Listens = append(response.Listens, StoredListen{
+			ListenedAt:    listen.ListenedAt,
+			MediaServerId: listen.MediaServerID,
+			TrackId:       listen.TrackID,
+			TrackName:     listen.TrackName,
+			ArtistName:    listen.ArtistName,
+			ArtistIds:     listen.ArtistIDs,
+			AlbumId:       listen.AlbumID,
+			AlbumName:     listen.AlbumName,
+			PlaylistId:    listen.PlaylistID,
+			ListenedMs:    listen.ListenedMs,
+		})
+	}
+
+	return response, nil
+}

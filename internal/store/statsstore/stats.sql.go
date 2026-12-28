@@ -10,6 +10,182 @@ import (
 	"database/sql"
 )
 
+const listensNewestFirst = `-- name: ListensNewestFirst :many
+SELECT
+    listened_at,
+    media_server_id,
+    media_server_item_id,
+    track_name,
+    artist_name,
+    CAST((
+        SELECT JSON_GROUP_ARRAY(listen_artists.artist_id)
+        FROM listen_artists
+        WHERE
+            listen_artists.listen_id = listens.id
+            AND listen_artists.kind = 'media_server'
+    ) AS TEXT) AS artist_ids,
+    media_server_album_id,
+    release_name,
+    media_server_playlist_id,
+    duration_played_ms
+FROM listens
+WHERE
+    user_id = ?1
+    AND listened_at >= ?2
+    AND listened_at < ?3
+    AND media_server_id IS NOT NULL
+    AND media_server_item_id IS NOT NULL
+ORDER BY listened_at DESC, id DESC
+LIMIT ?4
+`
+
+type ListensNewestFirstParams struct {
+	UserID   int64
+	FromUnix int64
+	ToUnix   int64
+	RowLimit int64
+}
+
+type ListensNewestFirstRow struct {
+	ListenedAt            int64
+	MediaServerID         sql.NullString
+	MediaServerItemID     sql.NullString
+	TrackName             string
+	ArtistName            string
+	ArtistIds             string
+	MediaServerAlbumID    sql.NullString
+	ReleaseName           sql.NullString
+	MediaServerPlaylistID sql.NullString
+	DurationPlayedMs      sql.NullInt64
+}
+
+func (q *Queries) ListensNewestFirst(ctx context.Context, arg ListensNewestFirstParams) ([]ListensNewestFirstRow, error) {
+	rows, err := q.db.QueryContext(ctx, listensNewestFirst,
+		arg.UserID,
+		arg.FromUnix,
+		arg.ToUnix,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListensNewestFirstRow
+	for rows.Next() {
+		var i ListensNewestFirstRow
+		if err := rows.Scan(
+			&i.ListenedAt,
+			&i.MediaServerID,
+			&i.MediaServerItemID,
+			&i.TrackName,
+			&i.ArtistName,
+			&i.ArtistIds,
+			&i.MediaServerAlbumID,
+			&i.ReleaseName,
+			&i.MediaServerPlaylistID,
+			&i.DurationPlayedMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listensOldestFirst = `-- name: ListensOldestFirst :many
+SELECT
+    listened_at,
+    media_server_id,
+    media_server_item_id,
+    track_name,
+    artist_name,
+    CAST((
+        SELECT JSON_GROUP_ARRAY(listen_artists.artist_id)
+        FROM listen_artists
+        WHERE
+            listen_artists.listen_id = listens.id
+            AND listen_artists.kind = 'media_server'
+    ) AS TEXT) AS artist_ids,
+    media_server_album_id,
+    release_name,
+    media_server_playlist_id,
+    duration_played_ms
+FROM listens
+WHERE
+    user_id = ?1
+    AND listened_at >= ?2
+    AND listened_at < ?3
+    AND media_server_id IS NOT NULL
+    AND media_server_item_id IS NOT NULL
+ORDER BY listened_at ASC, id ASC
+LIMIT ?4
+`
+
+type ListensOldestFirstParams struct {
+	UserID   int64
+	FromUnix int64
+	ToUnix   int64
+	RowLimit int64
+}
+
+type ListensOldestFirstRow struct {
+	ListenedAt            int64
+	MediaServerID         sql.NullString
+	MediaServerItemID     sql.NullString
+	TrackName             string
+	ArtistName            string
+	ArtistIds             string
+	MediaServerAlbumID    sql.NullString
+	ReleaseName           sql.NullString
+	MediaServerPlaylistID sql.NullString
+	DurationPlayedMs      sql.NullInt64
+}
+
+func (q *Queries) ListensOldestFirst(ctx context.Context, arg ListensOldestFirstParams) ([]ListensOldestFirstRow, error) {
+	rows, err := q.db.QueryContext(ctx, listensOldestFirst,
+		arg.UserID,
+		arg.FromUnix,
+		arg.ToUnix,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListensOldestFirstRow
+	for rows.Next() {
+		var i ListensOldestFirstRow
+		if err := rows.Scan(
+			&i.ListenedAt,
+			&i.MediaServerID,
+			&i.MediaServerItemID,
+			&i.TrackName,
+			&i.ArtistName,
+			&i.ArtistIds,
+			&i.MediaServerAlbumID,
+			&i.ReleaseName,
+			&i.MediaServerPlaylistID,
+			&i.DurationPlayedMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const topAlbumsByListenCount = `-- name: TopAlbumsByListenCount :many
 SELECT
     media_server_id,

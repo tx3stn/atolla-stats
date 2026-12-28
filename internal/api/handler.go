@@ -38,8 +38,9 @@ type ListenSubmitter interface {
 	) error
 }
 
-// StatsReader ranks a user's most played items.
+// StatsReader lists a user's listens and ranks their most played items.
 type StatsReader interface {
+	Listens(ctx context.Context, userID int64, query stats.ListensQuery) ([]stats.Listen, error)
 	TopAlbums(ctx context.Context, userID int64, query stats.Query) ([]stats.Album, error)
 	TopArtists(ctx context.Context, userID int64, query stats.Query) ([]stats.Artist, error)
 	TopPlaylists(ctx context.Context, userID int64, query stats.Query) ([]stats.Playlist, error)

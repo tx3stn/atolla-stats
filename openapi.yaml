@@ -41,7 +41,7 @@ tags:
   - name: listenbrainz
     description: ListenBrainz-compatible routes. Point clients at `/listenbrainz`.
   - name: stats
-    description: The device token user's most played items, counted from listens with media server ids.
+    description: The device token user's listens and most played items, from listens with media server ids.
   - name: tokens
     description: Device tokens for submitting listens.
 
@@ -399,6 +399,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /stats/listens:
+    get:
+      operationId: getStatsListens
+      tags:
+        - stats
+      summary: List single listens
+      description: |
+        Lists the listens from `from` up to `to`, one entry for each listen. Listens with the same
+        `listened_at` always come back in the same order. To find the first listen, ask for the
+        oldest with a `limit` of 1 and a `from` of `1970-01-01T00:00:00Z`.
+      security:
+        - deviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/ListenOrderBy'
+      responses:
+        '200':
+          description: The listens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredListenList'
+        '400':
+          $ref: '#/components/responses/InvalidStatsQuery'
+        '401':
+          $ref: '#/components/responses/DeviceUnauthorized'
+        '500':
+          description: The server failed to list the listens.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     adminToken:
@@ -456,12 +491,14 @@ components:
       description: |
         What ranks the items. Ties are broken by the other one, then by the ids.
       schema:
-        type: string
-        enum:
-          - listenCount
-          - listenedMs
-        examples:
-          - listenCount
+        $ref: '#/components/schemas/RankingOrder'
+    ListenOrderBy:
+      name: orderBy
+      in: query
+      required: true
+      description: Whether the newest or the oldest listens come first.
+      schema:
+        $ref: '#/components/schemas/ListenOrder'
 
   responses:
     AdminUnauthorized:
@@ -1045,6 +1082,24 @@ components:
           examples:
             - 0
 
+    RankingOrder:
+      type: string
+      description: The value the stats rankings are sorted by.
+      enum:
+        - listenCount
+        - listenedMs
+      examples:
+        - listenCount
+
+    ListenOrder:
+      type: string
+      description: The direction listens are listed in.
+      enum:
+        - newest
+        - oldest
+      examples:
+        - newest
+
     TrackStatsList:
       type: object
       description: The most played tracks, in `orderBy` order.
@@ -1091,13 +1146,7 @@ components:
         mediaServerId:
           $ref: '#/components/schemas/MediaServerId'
         trackId:
-          x-lint-ignore:
-            - owasp-string-limit
-            - owasp-string-restricted
-          type: string
-          description: The track's id on the media server, sent as `media_server_item_id`.
-          examples:
-            - 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+          $ref: '#/components/schemas/TrackId'
         trackName:
           x-lint-ignore:
             - owasp-string-limit
@@ -1106,13 +1155,7 @@ components:
           examples:
             - Test Track
         artistName:
-          x-lint-ignore:
-            - owasp-string-limit
-            - owasp-string-restricted
-          type: string
-          description: The artist credit as sent, which can name more than one artist.
-          examples:
-            - Test Artist
+          $ref: '#/components/schemas/ArtistName'
         albumName:
           $ref: '#/components/schemas/AlbumName'
         listenCount:
@@ -1272,6 +1315,138 @@ components:
         listenedMs:
           $ref: '#/components/schemas/ListenedMs'
 
+    StoredListenList:
+      type: object
+      description: The listens, in `orderBy` order.
+      required:
+        - listens
+      additionalProperties: false
+      examples:
+        - listens:
+            - listenedAt: '2025-12-08T12:00:00Z'
+              mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+              trackId: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+              trackName: Test Track
+              artistName: Test Artist
+              artistIds:
+                - 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+              albumId: 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+              albumName: Test Album
+              playlistId: null
+              listenedMs: 215000
+      properties:
+        listens:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/StoredListen'
+
+    StoredListen:
+      type: object
+      description: A single listen, as it was sent.
+      required:
+        - listenedAt
+        - mediaServerId
+        - trackId
+        - trackName
+        - artistName
+        - artistIds
+        - albumId
+        - albumName
+        - playlistId
+        - listenedMs
+      additionalProperties: false
+      examples:
+        - listenedAt: '2025-12-08T12:00:00Z'
+          mediaServerId: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+          trackId: 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+          trackName: Test Track
+          artistName: Test Artist
+          artistIds:
+            - 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+          albumId: 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+          albumName: Test Album
+          playlistId: null
+          listenedMs: 215000
+      properties:
+        listenedAt:
+          type: string
+          format: date-time
+          maxLength: 35
+          description: When the listen happened, sent as `listened_at`.
+          examples:
+            - '2025-12-08T12:00:00Z'
+        mediaServerId:
+          $ref: '#/components/schemas/MediaServerId'
+        trackId:
+          $ref: '#/components/schemas/TrackId'
+        trackName:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type: string
+          examples:
+            - Test Track
+        artistName:
+          $ref: '#/components/schemas/ArtistName'
+        artistIds:
+          x-lint-ignore: owasp-array-limit
+          type: array
+          description: |
+            The track artists' ids on the media server, sent as `media_server_artist_ids`. Empty
+            when none were sent.
+          items:
+            x-lint-ignore:
+              - owasp-string-limit
+              - owasp-string-restricted
+            type: string
+          examples:
+            - - 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
+        albumId:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type:
+            - string
+            - 'null'
+          description: |
+            The album's id on the media server, sent as `media_server_album_id`. Null when it
+            wasn't sent.
+          examples:
+            - 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
+        albumName:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type:
+            - string
+            - 'null'
+          description: The `release_name` as sent. Null when it wasn't sent.
+          examples:
+            - Test Album
+        playlistId:
+          x-lint-ignore:
+            - owasp-string-limit
+            - owasp-string-restricted
+          type:
+            - string
+            - 'null'
+          description: |
+            The playlist the track was played from, sent as `media_server_playlist_id`. Null when
+            it wasn't sent.
+          examples:
+            - 0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d
+        listenedMs:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: How long the track was played. Null when no played duration was sent.
+          examples:
+            - 215000
+
     MediaServerId:
       x-lint-ignore:
         - owasp-string-limit
@@ -1280,6 +1455,24 @@ components:
       description: The `media_server_id` the listens were sent with.
       examples:
         - 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
+
+    TrackId:
+      x-lint-ignore:
+        - owasp-string-limit
+        - owasp-string-restricted
+      type: string
+      description: The track's id on the media server, sent as `media_server_item_id`.
+      examples:
+        - 8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a
+
+    ArtistName:
+      x-lint-ignore:
+        - owasp-string-limit
+        - owasp-string-restricted
+      type: string
+      description: The artist credit as sent, which can name more than one artist.
+      examples:
+        - Test Artist
 
     AlbumName:
       x-lint-ignore:

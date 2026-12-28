@@ -1,4 +1,4 @@
-// Package stats ranks a user's most played items from their listens.
+// Package stats lists a user's listens and ranks their most played items.
 package stats
 
 import (
@@ -14,6 +14,15 @@ type OrderBy string
 const (
 	OrderByListenCount OrderBy = "listenCount"
 	OrderByListenedMs  OrderBy = "listenedMs"
+)
+
+// ListenOrder is whether the newest or the oldest listens come first.
+type ListenOrder string
+
+// The listen orders.
+const (
+	ListenOrderNewest ListenOrder = "newest"
+	ListenOrderOldest ListenOrder = "oldest"
 )
 
 const maxLimit = 100
@@ -66,7 +75,31 @@ type Playlist struct {
 	ListenedMs    int64
 }
 
-// Service ranks listens.
+// ListensQuery is the window of listens to list, which come first and how many to return.
+// From is included and To is excluded.
+type ListensQuery struct {
+	From    time.Time
+	To      time.Time
+	Limit   int64
+	OrderBy ListenOrder
+}
+
+// Listen is a single listen. ArtistIDs are the track artists' media server ids. AlbumID,
+// AlbumName, PlaylistID and ListenedMs are nil when the listen was sent without them.
+type Listen struct {
+	ListenedAt    time.Time
+	MediaServerID string
+	TrackID       string
+	TrackName     string
+	ArtistName    string
+	ArtistIDs     []string
+	AlbumID       *string
+	AlbumName     *string
+	PlaylistID    *string
+	ListenedMs    *int64
+}
+
+// Service lists and ranks listens.
 type Service struct {
 	repo Repository
 }
@@ -136,6 +169,20 @@ func (s Service) TopPlaylists(
 	return playlists, nil
 }
 
+// Listens returns the user's listens in the query's window, in the query's order.
+func (s Service) Listens(ctx context.Context, userID int64, query ListensQuery) ([]Listen, error) {
+	if err := validateListens(query); err != nil {
+		return nil, err
+	}
+
+	listens, err := s.repo.Listens(ctx, userID, query)
+	if err != nil {
+		return nil, fmt.Errorf("listing listens: %w", err)
+	}
+
+	return listens, nil
+}
+
 func validate(query Query) error {
 	switch {
 	case !query.From.Before(query.To):
@@ -143,6 +190,19 @@ func validate(query Query) error {
 	case query.Limit < 1 || query.Limit > maxLimit:
 		return ErrInvalidLimit
 	case query.OrderBy != OrderByListenCount && query.OrderBy != OrderByListenedMs:
+		return ErrInvalidOrderBy
+	}
+
+	return nil
+}
+
+func validateListens(query ListensQuery) error {
+	switch {
+	case !query.From.Before(query.To):
+		return ErrInvalidRange
+	case query.Limit < 1 || query.Limit > maxLimit:
+		return ErrInvalidLimit
+	case query.OrderBy != ListenOrderNewest && query.OrderBy != ListenOrderOldest:
 		return ErrInvalidOrderBy
 	}
 

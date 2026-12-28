@@ -183,3 +183,59 @@ ORDER BY
     media_server_id ASC,
     media_server_playlist_id ASC
 LIMIT @row_limit;
+
+-- name: ListensNewestFirst :many
+SELECT
+    listened_at,
+    media_server_id,
+    media_server_item_id,
+    track_name,
+    artist_name,
+    CAST((
+        SELECT JSON_GROUP_ARRAY(listen_artists.artist_id)
+        FROM listen_artists
+        WHERE
+            listen_artists.listen_id = listens.id
+            AND listen_artists.kind = 'media_server'
+    ) AS TEXT) AS artist_ids,
+    media_server_album_id,
+    release_name,
+    media_server_playlist_id,
+    duration_played_ms
+FROM listens
+WHERE
+    user_id = @user_id
+    AND listened_at >= @from_unix
+    AND listened_at < @to_unix
+    AND media_server_id IS NOT NULL
+    AND media_server_item_id IS NOT NULL
+ORDER BY listened_at DESC, id DESC
+LIMIT @row_limit;
+
+-- name: ListensOldestFirst :many
+SELECT
+    listened_at,
+    media_server_id,
+    media_server_item_id,
+    track_name,
+    artist_name,
+    CAST((
+        SELECT JSON_GROUP_ARRAY(listen_artists.artist_id)
+        FROM listen_artists
+        WHERE
+            listen_artists.listen_id = listens.id
+            AND listen_artists.kind = 'media_server'
+    ) AS TEXT) AS artist_ids,
+    media_server_album_id,
+    release_name,
+    media_server_playlist_id,
+    duration_played_ms
+FROM listens
+WHERE
+    user_id = @user_id
+    AND listened_at >= @from_unix
+    AND listened_at < @to_unix
+    AND media_server_id IS NOT NULL
+    AND media_server_item_id IS NOT NULL
+ORDER BY listened_at ASC, id ASC
+LIMIT @row_limit;

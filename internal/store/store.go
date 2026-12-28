@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -511,6 +512,88 @@ func toPlaylist(row statsstore.TopPlaylistsByListenCountRow) stats.Playlist {
 		ListenCount:   row.ListenCount,
 		ListenedMs:    row.ListenedMs,
 	}
+}
+
+// Listens returns the user's listens from query.From up to query.To in query.OrderBy order.
+// Only listens with media server and track ids are returned.
+func (s *Store) Listens(
+	ctx context.Context,
+	userID int64,
+	query stats.ListensQuery,
+) ([]stats.Listen, error) {
+	params := statsstore.ListensNewestFirstParams{
+		UserID:   userID,
+		FromUnix: query.From.Unix(),
+		ToUnix:   query.To.Unix(),
+		RowLimit: query.Limit,
+	}
+
+	switch query.OrderBy {
+	case stats.ListenOrderNewest:
+		rows, err := s.queries.ListensNewestFirst(ctx, params)
+		if err != nil {
+			return nil, fmt.Errorf("listing listens newest first: %w", err)
+		}
+
+		return toListens(rows)
+	case stats.ListenOrderOldest:
+		rows, err := s.queries.ListensOldestFirst(
+			ctx,
+			statsstore.ListensOldestFirstParams(params),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("listing listens oldest first: %w", err)
+		}
+
+		return toListens(rows)
+	}
+
+	return nil, stats.ErrInvalidOrderBy
+}
+
+// toListens converts the rows of either listens query. They select the same columns.
+func toListens[Row statsstore.ListensNewestFirstRow | statsstore.ListensOldestFirstRow](
+	rows []Row,
+) ([]stats.Listen, error) {
+	found := make([]stats.Listen, 0, len(rows))
+
+	for _, each := range rows {
+		row := statsstore.ListensNewestFirstRow(each)
+
+		var artistIDs []string
+		if err := json.Unmarshal([]byte(row.ArtistIds), &artistIDs); err != nil {
+			return nil, fmt.Errorf("reading artist ids: %w", err)
+		}
+
+		listen := stats.Listen{
+			ListenedAt:    time.Unix(row.ListenedAt, 0).UTC(),
+			MediaServerID: row.MediaServerID.String,
+			TrackID:       row.MediaServerItemID.String,
+			TrackName:     row.TrackName,
+			ArtistName:    row.ArtistName,
+			ArtistIDs:     artistIDs,
+		}
+
+		if row.MediaServerAlbumID.Valid {
+			listen.AlbumID = new(row.MediaServerAlbumID.String)
+		}
+
+		if row.ReleaseName.Valid {
+			listen.AlbumName = new(row.ReleaseName.String)
+		}
+
+		if row.MediaServerPlaylistID.Valid {
+			listen.PlaylistID = new(row.MediaServerPlaylistID.String)
+		}
+
+		if row.DurationPlayedMs.Valid {
+			listen.ListenedMs = new(row.DurationPlayedMs.Int64)
+		}
+
+		found = append(found, listen)
+	}
+
+	return found, nil
 }
 
 // nullString stores an empty string, which means the key wasn't sent, as NULL.

@@ -864,3 +864,210 @@ func TestGetStatsPlaylists(t *testing.T) {
 		})
 	}
 }
+
+// TestGetStatsListens checks the listens route's own responses. TestGetStatsTracks covers
+// each parameter error, because every stats route shares that handling.
+func TestGetStatsListens(t *testing.T) {
+	t.Parallel()
+
+	const validPath = "/stats/listens?from=1970-01-01T00:00:00Z&to=2026-01-01T00:00:00Z" +
+		"&limit=1&orderBy=oldest"
+
+	verified := tokens.Verified{TokenID: 2, UserID: 1, Username: "test-user"}
+	validQuery := stats.ListensQuery{
+		From:    time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC),
+		To:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		Limit:   1,
+		OrderBy: stats.ListenOrderOldest,
+	}
+
+	verifying := func(
+		result tokens.Verified,
+		err error,
+	) func(t *testing.T) *apitest.MockTokenVerifier {
+		return func(t *testing.T) *apitest.MockTokenVerifier {
+			t.Helper()
+
+			m := apitest.NewMockTokenVerifier(t)
+			m.EXPECT().Verify(mock.Anything, "test-token").Return(result, err).Once()
+
+			if err == nil {
+				m.EXPECT().TouchToken(mock.Anything, result.TokenID).Return(nil).Once()
+			}
+
+			return m
+		}
+	}
+	listing := func(
+		query stats.ListensQuery,
+		result []stats.Listen,
+		err error,
+	) func(t *testing.T) *apitest.MockStatsReader {
+		return func(t *testing.T) *apitest.MockStatsReader {
+			t.Helper()
+
+			m := apitest.NewMockStatsReader(t)
+			m.EXPECT().Listens(mock.Anything, int64(1), query).Return(result, err).Once()
+
+			return m
+		}
+	}
+	notListing := func(t *testing.T) *apitest.MockStatsReader {
+		t.Helper()
+
+		return apitest.NewMockStatsReader(t)
+	}
+
+	testCases := map[string]struct {
+		verifier            func(t *testing.T) *apitest.MockTokenVerifier
+		reader              func(t *testing.T) *apitest.MockStatsReader
+		path                string
+		expectedStatus      int
+		expectedContentType string
+		expectedBody        string
+	}{
+		"ReturnsListens": {
+			verifier: verifying(verified, nil),
+			reader: listing(validQuery, []stats.Listen{
+				{
+					ListenedAt:    time.Date(2025, 11, 2, 12, 0, 0, 0, time.UTC),
+					MediaServerID: "test-server",
+					TrackID:       "track-a",
+					TrackName:     "Test Track",
+					ArtistName:    "Test Artist",
+					ArtistIDs:     []string{"artist-a", "artist-b"},
+					AlbumID:       new("album-a"),
+					AlbumName:     new("Test Album"),
+					PlaylistID:    new("playlist-a"),
+					ListenedMs:    new(int64(215000)),
+				},
+				{
+					ListenedAt:    time.Date(2025, 11, 2, 12, 5, 0, 0, time.UTC),
+					MediaServerID: "test-server",
+					TrackID:       "track-b",
+					TrackName:     "Other Track",
+					ArtistName:    "Other Artist",
+					ArtistIDs:     []string{},
+				},
+			}, nil),
+			path:                validPath,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+			expectedBody: `{
+				"listens": [
+					{
+						"listenedAt": "2025-11-02T12:00:00Z",
+						"mediaServerId": "test-server",
+						"trackId": "track-a",
+						"trackName": "Test Track",
+						"artistName": "Test Artist",
+						"artistIds": ["artist-a", "artist-b"],
+						"albumId": "album-a",
+						"albumName": "Test Album",
+						"playlistId": "playlist-a",
+						"listenedMs": 215000
+					},
+					{
+						"listenedAt": "2025-11-02T12:05:00Z",
+						"mediaServerId": "test-server",
+						"trackId": "track-b",
+						"trackName": "Other Track",
+						"artistName": "Other Artist",
+						"artistIds": [],
+						"albumId": null,
+						"albumName": null,
+						"playlistId": null,
+						"listenedMs": null
+					}
+				]
+			}`,
+		},
+		"ReturnsEmptyListWhenNoListens": {
+			verifier:            verifying(verified, nil),
+			reader:              listing(validQuery, []stats.Listen{}, nil),
+			path:                validPath,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+			expectedBody:        `{"listens":[]}`,
+		},
+		"ReturnsInvalidOrderByWhenOrderByUnknown": {
+			verifier: verifying(verified, nil),
+			reader: listing(stats.ListensQuery{
+				From:    validQuery.From,
+				To:      validQuery.To,
+				Limit:   1,
+				OrderBy: "listenCount",
+			}, nil, stats.ErrInvalidOrderBy),
+			path: "/stats/listens?from=1970-01-01T00:00:00Z&to=2026-01-01T00:00:00Z" +
+				"&limit=1&orderBy=listenCount",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody: `{"code":"invalid_order_by","status":400,` +
+				`"title":"invalid order by"}`,
+		},
+		"ReturnsInvalidOrderByWhenOrderByMissing": {
+			verifier: func(t *testing.T) *apitest.MockTokenVerifier {
+				t.Helper()
+
+				m := apitest.NewMockTokenVerifier(t)
+				m.EXPECT().Verify(mock.Anything, "test-token").Return(verified, nil).Once()
+
+				return m
+			},
+			reader:              notListing,
+			path:                "/stats/listens?from=1970-01-01T00:00:00Z&to=2026-01-01T00:00:00Z&limit=1",
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+			expectedBody: `{"code":"invalid_order_by","status":400,` +
+				`"title":"invalid order by"}`,
+		},
+		"ReturnsInternalWhenListingFails": {
+			verifier:            verifying(verified, nil),
+			reader:              listing(validQuery, nil, errList),
+			path:                validPath,
+			expectedStatus:      http.StatusInternalServerError,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
+		},
+		"ReturnsInvalidTokenWhenTokenUnknown": {
+			verifier:            verifying(tokens.Verified{}, tokens.ErrUnknownToken),
+			reader:              notListing,
+			path:                validPath,
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"invalid_token","status":401,"title":"invalid token"}`,
+		},
+		"ReturnsInternalWhenVerifyFails": {
+			verifier:            verifying(tokens.Verified{}, errVerify),
+			reader:              notListing,
+			path:                validPath,
+			expectedStatus:      http.StatusInternalServerError,
+			expectedContentType: "application/problem+json",
+			expectedBody:        `{"code":"internal","status":500,"title":"internal error"}`,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
+			req.Header.Set("Authorization", "Token test-token")
+
+			rec := httptest.NewRecorder()
+
+			api.NewHandler(
+				slog.New(slog.DiscardHandler),
+				adminToken,
+				apitest.NewMockTokenManager(t),
+				tc.verifier(t),
+				apitest.NewMockListenSubmitter(t),
+				tc.reader(t),
+			).ServeHTTP(rec, req)
+
+			assert.Equal(t, tc.expectedStatus, rec.Code)
+			assert.Equal(t, tc.expectedContentType, rec.Header().Get("Content-Type"))
+			assert.JSONEq(t, tc.expectedBody, rec.Body.String())
+		})
+	}
+}

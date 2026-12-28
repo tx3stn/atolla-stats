@@ -24,6 +24,7 @@ type pathStrings struct {
 	listenbrainzSubmitListens string
 	statsAlbums               string
 	statsArtists              string
+	statsListens              string
 	statsPlaylists            string
 	statsTracks               string
 }
@@ -39,6 +40,7 @@ var paths = pathStrings{
 	listenbrainzSubmitListens: "/listenbrainz/1/submit-listens",
 	statsAlbums:               "/stats/albums",
 	statsArtists:              "/stats/artists",
+	statsListens:              "/stats/listens",
 	statsPlaylists:            "/stats/playlists",
 	statsTracks:               "/stats/tracks",
 }
@@ -579,6 +581,29 @@ func TestEndpoints(t *testing.T) {
 			expectedStatus:      http.StatusBadRequest,
 			expectedContentType: "application/problem+json",
 		},
+		"StatsListensReturnsOKWhenNoListens": {
+			method: http.MethodGet,
+			path: paths.statsListens + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=newest",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusOK,
+			expectedContentType: "application/json",
+		},
+		"StatsListensReturnsInvalidTokenWhenTokenMissing": {
+			method: http.MethodGet,
+			path: paths.statsListens + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=newest",
+			expectedStatus:      http.StatusUnauthorized,
+			expectedContentType: "application/problem+json",
+		},
+		"StatsListensReturnsInvalidOrderByWhenOrderByListenCount": {
+			method: http.MethodGet,
+			path: paths.statsListens + "?from=2010-01-01T00:00:00Z&to=2011-01-01T00:00:00Z" +
+				"&limit=10&orderBy=listenCount",
+			auth:                "Token " + deviceToken,
+			expectedStatus:      http.StatusBadRequest,
+			expectedContentType: "application/problem+json",
+		},
 	}
 
 	for name, tc := range testCases {
@@ -896,7 +921,44 @@ func TestStats(t *testing.T) {
 		"listenCount": 1,
 		"listenedMs": 500000
 	}`
+	firstListen := `{
+		"listenedAt": "2025-11-01T12:26:40Z",
+		"mediaServerId": "test-server",
+		"trackId": "track-a",
+		"trackName": "Test Track",
+		"artistName": "Test Artist",
+		"artistIds": ["artist-a"],
+		"albumId": "album-a",
+		"albumName": "Test Album",
+		"playlistId": "playlist-a",
+		"listenedMs": 200000
+	}`
+	secondListen := `{
+		"listenedAt": "2025-11-01T12:31:40Z",
+		"mediaServerId": "test-server",
+		"trackId": "track-a",
+		"trackName": "Test Track",
+		"artistName": "Test Artist",
+		"artistIds": ["artist-a"],
+		"albumId": "album-a",
+		"albumName": "Test Album",
+		"playlistId": null,
+		"listenedMs": 200000
+	}`
+	thirdListen := `{
+		"listenedAt": "2025-11-01T12:36:40Z",
+		"mediaServerId": "test-server",
+		"trackId": "track-b",
+		"trackName": "Other Track",
+		"artistName": "Other Artist",
+		"artistIds": ["artist-b"],
+		"albumId": "album-b",
+		"albumName": null,
+		"playlistId": "playlist-b",
+		"listenedMs": 500000
+	}`
 	window := "?from=2025-11-01T00:00:00Z&to=2025-12-01T00:00:00Z&limit=10"
+	windowBeforeTrackC := "?from=2025-11-01T00:00:00Z&to=2025-11-01T12:45:00Z&limit=10"
 
 	testCases := map[string]struct {
 		path         string
@@ -933,6 +995,16 @@ func TestStats(t *testing.T) {
 		"StatsPlaylistsRanksByListenedMs": {
 			path:         paths.statsPlaylists + window + "&orderBy=listenedMs",
 			expectedBody: `{"playlists": [` + playlistB + `,` + playlistA + `]}`,
+		},
+		"StatsListensListsNewestFirst": {
+			path: paths.statsListens + windowBeforeTrackC + "&orderBy=newest",
+			expectedBody: `{"listens": [` + thirdListen + `,` + secondListen + `,` +
+				firstListen + `]}`,
+		},
+		"StatsListensListsOldestFirst": {
+			path: paths.statsListens + windowBeforeTrackC + "&orderBy=oldest",
+			expectedBody: `{"listens": [` + firstListen + `,` + secondListen + `,` +
+				thirdListen + `]}`,
 		},
 	}
 

@@ -8,7 +8,7 @@ const (
 	ErrInvalidRange Error = iota + 1
 	// ErrInvalidLimit is returned when the limit isn't between 1 and 100.
 	ErrInvalidLimit
-	// ErrInvalidOrderBy is returned when orderBy isn't listenCount or listenedMs.
+	// ErrInvalidOrderBy is returned when orderBy isn't one of the values the query takes.
 	ErrInvalidOrderBy
 )
 
