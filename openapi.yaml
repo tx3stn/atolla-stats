@@ -1120,9 +1120,9 @@ components:
           type: array
           maxItems: 100
           items:
-            $ref: '#/components/schemas/TrackStat'
+            $ref: '#/components/schemas/TrackStats'
 
-    TrackStat:
+    TrackStats:
       type: object
       description: A track and how much it was played in the window.
       required:
@@ -1181,9 +1181,9 @@ components:
           type: array
           maxItems: 100
           items:
-            $ref: '#/components/schemas/AlbumStat'
+            $ref: '#/components/schemas/AlbumStats'
 
-    AlbumStat:
+    AlbumStats:
       type: object
       description: An album and how much its tracks were played in the window.
       required:
@@ -1234,9 +1234,9 @@ components:
           type: array
           maxItems: 100
           items:
-            $ref: '#/components/schemas/ArtistStat'
+            $ref: '#/components/schemas/ArtistStats'
 
-    ArtistStat:
+    ArtistStats:
       type: object
       description: An artist and how much their tracks were played in the window.
       required:
@@ -1283,9 +1283,9 @@ components:
           type: array
           maxItems: 100
           items:
-            $ref: '#/components/schemas/PlaylistStat'
+            $ref: '#/components/schemas/PlaylistStats'
 
-    PlaylistStat:
+    PlaylistStats:
       type: object
       description: A playlist and how much was played from it in the window.
       required:

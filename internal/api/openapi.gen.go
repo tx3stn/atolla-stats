@@ -322,10 +322,10 @@ type AdditionalInfoMediaServer string
 // Examples: Test Album
 type AlbumName = string
 
-// AlbumStat An album and how much its tracks were played in the window.
+// AlbumStats An album and how much its tracks were played in the window.
 //
 // Examples: {"albumId":"9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b","albumName":"Test Album","listenCount":31,"listenedMs":6820000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f"}
-type AlbumStat struct {
+type AlbumStats struct {
 	// AlbumId The album's id on the media server, sent as `media_server_album_id`.
 	//
 	// Examples: 9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b
@@ -358,7 +358,7 @@ type AlbumStat struct {
 //
 // Examples: {"albums":[{"albumId":"9e3f7a2b4c6d5e8f0a1b2c3d4e5f6a7b","albumName":"Test Album","listenCount":31,"listenedMs":6820000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f"}]}
 type AlbumStatsList struct {
-	Albums []AlbumStat `json:"albums"`
+	Albums []AlbumStats `json:"albums"`
 }
 
 // ArtistName The artist credit as sent, which can name more than one artist.
@@ -366,10 +366,10 @@ type AlbumStatsList struct {
 // Examples: Test Artist
 type ArtistName = string
 
-// ArtistStat An artist and how much their tracks were played in the window.
+// ArtistStats An artist and how much their tracks were played in the window.
 //
 // Examples: {"artistId":"1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e","listenCount":54,"listenedMs":11880000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f"}
-type ArtistStat struct {
+type ArtistStats struct {
 	// ArtistId The artist's id on the media server, from `media_server_artist_ids`.
 	//
 	// Examples: 1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e
@@ -397,7 +397,7 @@ type ArtistStat struct {
 //
 // Examples: {"artists":[{"artistId":"1b5c9d4e6f8a7b0c2d3e4f5a6b7c8d9e","listenCount":54,"listenedMs":11880000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f"}]}
 type ArtistStatsList struct {
-	Artists []ArtistStat `json:"artists"`
+	Artists []ArtistStats `json:"artists"`
 }
 
 // Health The server's status.
@@ -471,10 +471,10 @@ type ListenedMs = int64
 // Examples: 4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f
 type MediaServerId = string
 
-// PlaylistStat A playlist and how much was played from it in the window.
+// PlaylistStats A playlist and how much was played from it in the window.
 //
 // Examples: {"listenCount":87,"listenedMs":19140000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","playlistId":"0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d"}
-type PlaylistStat struct {
+type PlaylistStats struct {
 	// ListenCount How many listens the item had in the window.
 	//
 	// Examples: 12
@@ -502,7 +502,7 @@ type PlaylistStat struct {
 //
 // Examples: {"playlists":[{"listenCount":87,"listenedMs":19140000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","playlistId":"0a4b8c3d5e7f6a9b1c2d3e4f5a6b7c8d"}]}
 type PlaylistStatsList struct {
-	Playlists []PlaylistStat `json:"playlists"`
+	Playlists []PlaylistStats `json:"playlists"`
 }
 
 // Problem RFC 9457 problem details, served as `application/problem+json`.
@@ -727,10 +727,10 @@ type TrackMetadata struct {
 	AdditionalProperties map[string]any `json:"-"`
 }
 
-// TrackStat A track and how much it was played in the window.
+// TrackStats A track and how much it was played in the window.
 //
 // Examples: {"albumName":null,"artistName":"Test Artist","listenCount":12,"listenedMs":2580000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","trackId":"8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a","trackName":"Test Track"}
-type TrackStat struct {
+type TrackStats struct {
 	// AlbumName Null when the latest listen had no `release_name`.
 	//
 	// Examples: Test Album
@@ -771,7 +771,7 @@ type TrackStat struct {
 //
 // Examples: {"tracks":[{"albumName":"Test Album","artistName":"Test Artist","listenCount":12,"listenedMs":2580000,"mediaServerId":"4f1c2b0e9d8a4c6b8e2f1a3d5c7b9e0f","trackId":"8d2e6f1a3b5c4d7e9f0a1b2c3d4e5f6a","trackName":"Test Track"}]}
 type TrackStatsList struct {
-	Tracks []TrackStat `json:"tracks"`
+	Tracks []TrackStats `json:"tracks"`
 }
 
 // ValidateTokenResponse Whether a device token is valid, in ListenBrainz's shape.

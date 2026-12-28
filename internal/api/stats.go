@@ -45,9 +45,9 @@ func (h handler) GetStatsTracks(
 		return nil, fmt.Errorf("ranking tracks: %w", err)
 	}
 
-	response := GetStatsTracks200JSONResponse{Tracks: make([]TrackStat, 0, len(tracks))}
+	response := GetStatsTracks200JSONResponse{Tracks: make([]TrackStats, 0, len(tracks))}
 	for _, track := range tracks {
-		response.Tracks = append(response.Tracks, TrackStat{
+		response.Tracks = append(response.Tracks, TrackStats{
 			MediaServerId: track.MediaServerID,
 			TrackId:       track.TrackID,
 			TrackName:     track.TrackName,
@@ -96,9 +96,9 @@ func (h handler) GetStatsAlbums(
 		return nil, fmt.Errorf("ranking albums: %w", err)
 	}
 
-	response := GetStatsAlbums200JSONResponse{Albums: make([]AlbumStat, 0, len(albums))}
+	response := GetStatsAlbums200JSONResponse{Albums: make([]AlbumStats, 0, len(albums))}
 	for _, album := range albums {
-		response.Albums = append(response.Albums, AlbumStat{
+		response.Albums = append(response.Albums, AlbumStats{
 			MediaServerId: album.MediaServerID,
 			AlbumId:       album.AlbumID,
 			AlbumName:     album.AlbumName,
@@ -147,9 +147,9 @@ func (h handler) GetStatsArtists(
 		return nil, fmt.Errorf("ranking artists: %w", err)
 	}
 
-	response := GetStatsArtists200JSONResponse{Artists: make([]ArtistStat, 0, len(artists))}
+	response := GetStatsArtists200JSONResponse{Artists: make([]ArtistStats, 0, len(artists))}
 	for _, artist := range artists {
-		response.Artists = append(response.Artists, ArtistStat{
+		response.Artists = append(response.Artists, ArtistStats{
 			MediaServerId: artist.MediaServerID,
 			ArtistId:      artist.ArtistID,
 			ListenCount:   artist.ListenCount,
@@ -198,10 +198,10 @@ func (h handler) GetStatsPlaylists(
 	}
 
 	response := GetStatsPlaylists200JSONResponse{
-		Playlists: make([]PlaylistStat, 0, len(playlists)),
+		Playlists: make([]PlaylistStats, 0, len(playlists)),
 	}
 	for _, playlist := range playlists {
-		response.Playlists = append(response.Playlists, PlaylistStat{
+		response.Playlists = append(response.Playlists, PlaylistStats{
 			MediaServerId: playlist.MediaServerID,
 			PlaylistId:    playlist.PlaylistID,
 			ListenCount:   playlist.ListenCount,
